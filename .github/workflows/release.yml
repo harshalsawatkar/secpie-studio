@@ -1,0 +1,123 @@
+name: Release Windows Installer & Portable CLI
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  release-windows:
+    name: Build SecPie-Setup.exe (NSIS), SBOM & SLSA Provenance
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            secpie-core
+            secpie-studio/src-tauri
+
+      - name: Build secpie.exe and gate release on Golden Evals
+        working-directory: secpie-core
+        shell: pwsh
+        run: |
+          cargo test --workspace
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --release --bin secpie
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\target\release\secpie.exe eval --core-root . --baseline evals\golden\baseline.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package portable secpie-windows-x64.zip
+        shell: pwsh
+        run: |
+          $stage = "dist-portable"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "secpie-core\target\release\secpie.exe" $stage
+          Copy-Item "secpie-core\agents" (Join-Path $stage "agents") -Recurse
+          Copy-Item "secpie-core\rules" (Join-Path $stage "rules") -Recurse
+          New-Item -ItemType Directory -Force -Path (Join-Path $stage "models") | Out-Null
+          Copy-Item "secpie-core\models\models.manifest.json" (Join-Path $stage "models")
+          Copy-Item "secpie-clients\zed-acp-config" (Join-Path $stage "zed-acp-config") -Recurse
+          Compress-Archive -Path "$stage\*" -DestinationPath "secpie-windows-x64.zip" -Force
+
+      - name: Install Studio dependencies & generate Tauri icons
+        working-directory: secpie-studio
+        shell: pwsh
+        run: |
+          if (Test-Path package-lock.json) { npm ci } else { npm install }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npx tauri icon ..\secpie-plugin\assets\logo.svg
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npx tsc --noEmit
+
+      - name: Build NSIS Installer & publish GitHub Release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: secpie-studio
+          tagName: ${{ github.ref_name }}
+          releaseName: 'SecPie Studio v__VERSION__'
+          releaseBody: 'Download SecPie-Setup.exe for the Windows setup wizard and Control Center, or secpie-windows-x64.zip for the portable CLI. Verify integrity with attached .sha256 files, SPDX SBOM, and gh attestation verify.'
+          releaseDraft: false
+          prerelease: false
+
+      - name: Generate SPDX SBOM with Syft (no Trivy)
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: spdx-json
+          output-file: secpie-studio-windows-x64.spdx.json
+
+      - name: Compute SHA-256 checksums for all release artifacts
+        shell: pwsh
+        run: |
+          $targets = @()
+          $nsisDir = "secpie-studio\src-tauri\target\release\bundle\nsis"
+          if (Test-Path $nsisDir) {
+            $targets += Get-ChildItem -Path $nsisDir -Filter '*.exe'
+          }
+          $targets += Get-Item "secpie-windows-x64.zip"
+          $targets += Get-Item "secpie-studio-windows-x64.spdx.json"
+          foreach ($f in $targets) {
+            $hash = (Get-FileHash -Path $f.FullName -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($f.Name)" | Out-File -FilePath "$($f.FullName).sha256" -Encoding ascii
+          }
+
+      - name: Attest SLSA Build Provenance (Free GitHub Artifact Attestations)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            secpie-studio/src-tauri/target/release/bundle/nsis/*.exe
+            secpie-windows-x64.zip
+            secpie-studio-windows-x64.spdx.json
+
+      - name: Upload portable zip, SBOM & SHA-256 checksums to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            secpie-windows-x64.zip
+            secpie-windows-x64.zip.sha256
+            secpie-studio-windows-x64.spdx.json
+            secpie-studio-windows-x64.spdx.json.sha256
+            secpie-studio/src-tauri/target/release/bundle/nsis/*.sha256
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Optional future upgrade: SignPath Foundation free OSS code signing
+      # (eliminates Windows SmartScreen warning once accepted).

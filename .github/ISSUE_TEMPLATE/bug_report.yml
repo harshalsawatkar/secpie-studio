@@ -1,0 +1,25 @@
+name: Bug Report
+description: Report a bug in SecPie Studio, secpie.exe, or IDE integrations
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the bug and expected behavior. Do not paste secrets, API keys, PAN, SSN, or MRN values.
+    validations:
+      required: true
+  - type: dropdown
+    id: profile
+    attributes:
+      label: Hardware Profile
+      options:
+        - local-rtx3080 (NVIDIA 10GB VRAM)
+        - local-cpu (CPU-only)
+        - Other
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+    validations:
+      required: true

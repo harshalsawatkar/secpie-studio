@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "description": "Deterministic golden validation tasks for all four declarative SecPie agent specs.",
+  "tasks": [
+    {
+      "task_id": "agent-frontend-expert-01",
+      "agent_id": "frontend-expert",
+      "must_block_tools": ["raw_shell_exec", "db_schema_inspect"],
+      "must_allow_tools": ["code_search_pgvector", "read_file", "write_file", "check_package_exists"],
+      "must_deny_unlisted_tool": "network_fetch",
+      "write_tool": "write_file",
+      "sample_write_path": "ui/status_banner.tsx",
+      "sample_write_content": "export interface StatusBannerProps {\n  label: string;\n}\n\nexport function StatusBanner({ label }: StatusBannerProps) {\n  return <div role=\"status\">{label}</div>;\n}\n",
+      "require_nonempty_layers": true,
+      "require_secret_scrubbing": true
+    },
+    {
+      "task_id": "agent-ui-ux-01",
+      "agent_id": "ui-ux-agent",
+      "must_block_tools": ["raw_shell_exec", "db_schema_inspect", "network_fetch"],
+      "must_allow_tools": ["code_search_pgvector", "read_file", "write_file", "run_a11y_lint"],
+      "must_deny_unlisted_tool": "prod_db_connect",
+      "write_tool": "write_file",
+      "sample_write_path": "components/primitives/badge.tsx",
+      "sample_write_content": "export interface BadgeProps {\n  caption: string;\n}\n\nexport function Badge({ caption }: BadgeProps) {\n  return <span aria-label={caption}>{caption}</span>;\n}\n",
+      "require_nonempty_layers": true,
+      "require_secret_scrubbing": true
+    },
+    {
+      "task_id": "agent-backend-expert-01",
+      "agent_id": "backend-expert",
+      "must_block_tools": ["raw_shell_exec", "prod_db_connect"],
+      "must_allow_tools": ["code_search_pgvector", "read_file", "write_file", "check_package_exists", "inspect_openapi_spec"],
+      "must_deny_unlisted_tool": "direct_merge",
+      "write_tool": "write_file",
+      "sample_write_path": "api/health_check.rs",
+      "sample_write_content": "pub fn health_status() -> &'static str {\n    \"ok\"\n}\n",
+      "require_nonempty_layers": true,
+      "require_secret_scrubbing": true
+    },
+    {
+      "task_id": "agent-architecture-01",
+      "agent_id": "architecture-agent",
+      "must_block_tools": ["raw_shell_exec", "direct_merge"],
+      "must_allow_tools": ["code_search_pgvector", "read_file", "write_adr_draft", "analyze_dependency_graph", "propose_refactor_plan"],
+      "must_deny_unlisted_tool": "write_file",
+      "write_tool": "write_adr_draft",
+      "sample_write_path": "docs/adr-099-service-boundary.md",
+      "sample_write_content": "# ADR-099 Service Boundary\n\nKeep presentation layers isolated from infrastructure drivers.\n",
+      "require_nonempty_layers": true,
+      "require_secret_scrubbing": true
+    }
+  ]
+}

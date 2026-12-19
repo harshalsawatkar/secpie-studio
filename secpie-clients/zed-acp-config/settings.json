@@ -1,0 +1,94 @@
+{
+  "telemetry": {
+    "diagnostics": false,
+    "metrics": false
+  },
+  "language_models": {
+    "openai_compatible": {
+      "SecPie Local (llama-server)": {
+        "api_url": "http://127.0.0.1:8081/v1",
+        "available_models": [
+          {
+            "name": "Qwen3.5-9B-Q4_K_M.gguf",
+            "display_name": "SecPie RTX 3080 — Qwen3.5 9B (Q4)",
+            "max_tokens": 16384
+          },
+          {
+            "name": "Qwen3.5-4B-Q4_K_M.gguf",
+            "display_name": "SecPie CPU Fallback — Qwen3.5 4B (Q4)",
+            "max_tokens": 8192
+          }
+        ]
+      }
+    }
+  },
+  "context_servers": {
+    "secpie-local": {
+      "command": "H:\\SGH\\SecPie\\secpie-core\\target\\release\\secpie.exe",
+      "args": ["mcp"],
+      "env": {
+        "SECPIE_ENV": "local",
+        "SECPIE_AIRGAP_MODE": "true",
+        "SECPIE_WORKSPACE_ROOT": "H:\\SGH\\SecPie",
+        "SECPIE_AGENTS_DIR": "H:\\SGH\\SecPie\\secpie-core\\agents",
+        "SECPIE_RULES_DIR": "H:\\SGH\\SecPie\\secpie-core\\rules",
+        "SECPIE_SQLITE_PATH": "H:\\SGH\\SecPie\\secpie-core\\data\\secpie_local.db",
+        "SECPIE_API_KEY_FILE": "H:\\SGH\\SecPie\\secpie-core\\data\\llama.api_key"
+      }
+    }
+  },
+  "agent_servers": {
+    "SecPie Frontend": {
+      "command": "H:\\SGH\\SecPie\\secpie-core\\target\\release\\secpie.exe",
+      "args": ["acp", "--agent", "frontend-expert"],
+      "env": {
+        "SECPIE_ENV": "local",
+        "SECPIE_AIRGAP_MODE": "true",
+        "SECPIE_WORKSPACE_ROOT": "H:\\SGH\\SecPie",
+        "SECPIE_AGENTS_DIR": "H:\\SGH\\SecPie\\secpie-core\\agents",
+        "SECPIE_RULES_DIR": "H:\\SGH\\SecPie\\secpie-core\\rules",
+        "SECPIE_SQLITE_PATH": "H:\\SGH\\SecPie\\secpie-core\\data\\secpie_local.db",
+        "SECPIE_API_KEY_FILE": "H:\\SGH\\SecPie\\secpie-core\\data\\llama.api_key"
+      }
+    },
+    "SecPie UI/UX": {
+      "command": "H:\\SGH\\SecPie\\secpie-core\\target\\release\\secpie.exe",
+      "args": ["acp", "--agent", "ui-ux-agent"],
+      "env": {
+        "SECPIE_ENV": "local",
+        "SECPIE_AIRGAP_MODE": "true",
+        "SECPIE_WORKSPACE_ROOT": "H:\\SGH\\SecPie",
+        "SECPIE_AGENTS_DIR": "H:\\SGH\\SecPie\\secpie-core\\agents",
+        "SECPIE_RULES_DIR": "H:\\SGH\\SecPie\\secpie-core\\rules",
+        "SECPIE_SQLITE_PATH": "H:\\SGH\\SecPie\\secpie-core\\data\\secpie_local.db",
+        "SECPIE_API_KEY_FILE": "H:\\SGH\\SecPie\\secpie-core\\data\\llama.api_key"
+      }
+    },
+    "SecPie Backend": {
+      "command": "H:\\SGH\\SecPie\\secpie-core\\target\\release\\secpie.exe",
+      "args": ["acp", "--agent", "backend-expert"],
+      "env": {
+        "SECPIE_ENV": "local",
+        "SECPIE_AIRGAP_MODE": "true",
+        "SECPIE_WORKSPACE_ROOT": "H:\\SGH\\SecPie",
+        "SECPIE_AGENTS_DIR": "H:\\SGH\\SecPie\\secpie-core\\agents",
+        "SECPIE_RULES_DIR": "H:\\SGH\\SecPie\\secpie-core\\rules",
+        "SECPIE_SQLITE_PATH": "H:\\SGH\\SecPie\\secpie-core\\data\\secpie_local.db",
+        "SECPIE_API_KEY_FILE": "H:\\SGH\\SecPie\\secpie-core\\data\\llama.api_key"
+      }
+    },
+    "SecPie Architecture": {
+      "command": "H:\\SGH\\SecPie\\secpie-core\\target\\release\\secpie.exe",
+      "args": ["acp", "--agent", "architecture-agent"],
+      "env": {
+        "SECPIE_ENV": "local",
+        "SECPIE_AIRGAP_MODE": "true",
+        "SECPIE_WORKSPACE_ROOT": "H:\\SGH\\SecPie",
+        "SECPIE_AGENTS_DIR": "H:\\SGH\\SecPie\\secpie-core\\agents",
+        "SECPIE_RULES_DIR": "H:\\SGH\\SecPie\\secpie-core\\rules",
+        "SECPIE_SQLITE_PATH": "H:\\SGH\\SecPie\\secpie-core\\data\\secpie_local.db",
+        "SECPIE_API_KEY_FILE": "H:\\SGH\\SecPie\\secpie-core\\data\\llama.api_key"
+      }
+    }
+  }
+}

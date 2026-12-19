@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "secpie-local": {
+      "command": "H:\\SGH\\SecPie\\secpie-core\\target\\release\\secpie.exe",
+      "args": ["mcp"],
+      "env": {
+        "SECPIE_ENV": "local",
+        "SECPIE_AIRGAP_MODE": "true",
+        "SECPIE_WORKSPACE_ROOT": "H:\\SGH\\SecPie",
+        "SECPIE_AGENTS_DIR": "H:\\SGH\\SecPie\\secpie-core\\agents",
+        "SECPIE_RULES_DIR": "H:\\SGH\\SecPie\\secpie-core\\rules",
+        "SECPIE_SQLITE_PATH": "H:\\SGH\\SecPie\\secpie-core\\data\\secpie_local.db",
+        "SECPIE_API_KEY_FILE": "H:\\SGH\\SecPie\\secpie-core\\data\\llama.api_key"
+      }
+    }
+  }
+}

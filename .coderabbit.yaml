@@ -1,0 +1,54 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit Free OSS Tier configuration for PUBLIC secpie-studio ONLY.
+# Never install CodeRabbit SaaS on the private enterprise repository.
+
+language: en-US
+tone_instructions: "Be concise, security-focused, and direct. Flag concrete bugs, safety invariants, and license violations without style nitpicks."
+
+reviews:
+  profile: assertive
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: false
+  sequence_diagrams: true
+  path_filters:
+    - "!**/Cargo.lock"
+    - "!**/package-lock.json"
+    - "!**/icons/**"
+    - "!**/*.svg"
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - main
+
+  path_instructions:
+    - path: "secpie-core/crates/**/*.rs"
+      instructions: |
+        Enforce SecPie Rust rules:
+        - Keep #![forbid(unsafe_code)] in every crate except secpie-sandbox.
+        - Flag .unwrap(), .expect(, todo!(, unimplemented!( outside #[cfg(test)] or tests/ (SECPIE-BP-001).
+        - Ensure linear-time regex (no backtracking) and no OpenSSL dependencies.
+        - Verify path operations use secpie_sandbox::canonical_jail and edits respect anti-tamper boundaries.
+        - Flag functions over 80 lines or files over 500 lines.
+    - path: "secpie-studio/src/**/*.{ts,tsx}"
+      instructions: |
+        Enforce strict TypeScript & Preact security rules:
+        - Forbid `: any`, `as any`, `@ts-ignore`, `@ts-nocheck` (SECPIE-BP-002).
+        - Ban raw dangerouslySetInnerHTML, external CDN URLs, and tokens/PHI in localStorage/sessionStorage.
+        - Confirm timers, WebGL2 resources, and event listeners are cleaned up on unmount.
+        - Confirm ShieldCanvas pauses on document.hidden, inferenceActive, and prefers-reduced-motion.
+    - path: "secpie-studio/src-tauri/**"
+      instructions: |
+        Ensure strict non-null CSP with zero external origins, minimal capabilities (no unrestricted shell), and #![forbid(unsafe_code)].
+    - path: "evals/golden/**"
+      instructions: |
+        Guard against reward hacking or weakening thresholds. Ensure fixtures use synthetic non-PII data only and contain zero raw invisible/bidi Unicode characters.
+    - path: "scripts/*.ps1"
+      instructions: |
+        Verify strict Windows PowerShell 5.1 compatibility (no && / ||, no POSIX tools, check $LASTEXITCODE).
+
+chat:
+  auto_reply: true

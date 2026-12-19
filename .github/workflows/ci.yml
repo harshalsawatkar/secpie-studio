@@ -1,0 +1,161 @@
+name: CI (Build, Lint, Test, DCO & Golden Evals)
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dco-check:
+    name: DCO Sign-Off Check
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Require Signed-off-by trailer on all PR commits
+        run: |
+          MISSING=0
+          RANGE="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+          for sha in $(git rev-list "$RANGE"); do
+            if ! git log -1 --format='%B' "$sha" | grep -qE '^Signed-off-by: .+ <.+@.+>$'; then
+              echo "::error::Commit $sha is missing a Signed-off-by trailer. Run: git commit -s"
+              MISSING=1
+            fi
+          done
+          exit "$MISSING"
+
+  hygiene-checks:
+    name: Zero-Python, Bidi Unicode & Unsafe Policy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Reject Python files in core and studio
+        run: |
+          PY_COUNT=$(find secpie-core secpie-studio -name '*.py' -type f | wc -l)
+          if [ "$PY_COUNT" -ne 0 ]; then
+            echo "::error::Unexpected Python files detected in zero-Python codebase!"
+            exit 1
+          fi
+
+      - name: Reject hidden/bidi Unicode (SECPIE-SUP-001)
+        run: |
+          python3 - <<'EOF'
+          import pathlib, re, sys
+          pat = re.compile(r'[\u200B-\u200F\u202A-\u202E\u2066-\u2069\U000E0000-\U000E007F]')
+          exts = {'.rs', '.ts', '.tsx', '.css', '.html', '.json', '.toml', '.yaml', '.yml', '.md', '.ps1', '.svg'}
+          bad = []
+          for p in pathlib.Path('.').rglob('*'):
+              if not p.is_file() or any(x in {'.git', 'node_modules', 'target', 'dist'} for x in p.parts):
+                  continue
+              if p.suffix.lower() in exts:
+                  m = pat.search(p.read_text(encoding='utf-8', errors='ignore'))
+                  if m:
+                      bad.append(f"{p}: U+{ord(m.group(0)):04X}")
+          if bad:
+              print("\n".join(bad))
+              sys.exit(1)
+          print("OK: zero hidden/bidi Unicode chars")
+          EOF
+
+      - name: Enforce #![forbid(unsafe_code)] outside secpie-sandbox
+        run: |
+          MISSING=0
+          for f in secpie-core/crates/*/src/lib.rs secpie-core/crates/secpie-cli/src/main.rs secpie-studio/src-tauri/src/main.rs; do
+            if [[ "$f" == *"secpie-sandbox"* ]]; then
+              continue
+            fi
+            if ! grep -q '#!\[forbid(unsafe_code)\]' "$f"; then
+              echo "::error::Missing #![forbid(unsafe_code)] in $f"
+              MISSING=1
+            fi
+          done
+          exit "$MISSING"
+
+  rust-and-evals:
+    name: Rust Build, Clippy, Tests & Evals (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: secpie-core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: secpie-core
+
+      - name: Clippy strict lint
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Workspace tests
+        run: cargo test --workspace
+
+      - name: 4-Pillar Golden Evals Gate
+        run: |
+          cargo build --release --bin secpie
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            ./target/release/secpie.exe eval --core-root . --baseline evals/golden/baseline.json
+          else
+            ./target/release/secpie eval --core-root . --baseline evals/golden/baseline.json
+          fi
+        shell: bash
+
+      - name: Rustfmt check (non-blocking until rustfmt run locally)
+        continue-on-error: true
+        run: cargo fmt --all -- --check
+
+  frontend-and-scripts:
+    name: Studio UI, Extension & PS 5.1 Syntax
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build SecPie Studio UI
+        working-directory: secpie-studio
+        run: |
+          if (Test-Path package-lock.json) { npm ci } else { npm install }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npx tsc --noEmit
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build
+
+      - name: Compile optional VS Code extension
+        working-directory: secpie-clients/vscode-extension
+        run: |
+          if (Test-Path package-lock.json) { npm ci } else { npm install }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run compile
+
+      - name: PowerShell 5.1 AST syntax check
+        shell: powershell
+        run: |
+          $failed = 0
+          foreach ($ps in Get-ChildItem -Path scripts -Filter '*.ps1') {
+            $tokens = $null; $errs = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($ps.FullName, [ref]$tokens, [ref]$errs) | Out-Null
+            if ($errs.Count -gt 0) {
+              Write-Host "::error file=$($ps.FullName)::$($errs -join '; ')"
+              $failed = 1
+            }
+          }
+          exit $failed

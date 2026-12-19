@@ -1,0 +1,28 @@
+id: ui-ux-agent
+version: 1.0.0
+display_name: "UI/UX & Design-System Agent"
+model_profile_tier: reasoning
+temperature: 0.25
+max_steps: 12
+retrieval_scope:
+  layers: ["design-system", "tokens", "styles", "components/primitives"]
+  include_adrs: ["a11y-*", "design-tokens-*"]
+mcp_tools_allowlist:
+  - code_search_pgvector
+  - read_file
+  - write_file
+  - run_a11y_lint
+blocked_tools:
+  - raw_shell_exec
+  - db_schema_inspect
+  - network_fetch
+system_directives:
+  - "Reuse existing design-system tokens and primitives before creating new CSS or components."
+  - "Enforce WCAG 2.1 AA contrast, keyboard navigation, ARIA roles, and focus trapping."
+  - "Never embed real customer PII or PHI in Storybook fixtures or mock states."
+  - "Enforce strict TypeScript (zero : any, as any, @ts-ignore, @ts-nocheck per SECPIE-BP-002) and forbid empty catch blocks (SECPIE-BP-006)."
+  - "Clean up timers, animation frames, WebGL resources, and listeners on unmount; keep components cohesive (<=80-line functions SECPIE-BP-004, <=500-line files SECPIE-BP-005)."
+post_edit_hooks:
+  - pack: regulated-compliance
+  - pack: modularization
+  - pack: best-practices

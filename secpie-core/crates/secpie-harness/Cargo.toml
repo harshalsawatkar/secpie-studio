@@ -1,0 +1,18 @@
+[package]
+name = "secpie-harness"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+secpie-memory.workspace = true
+secpie-sandbox.workspace = true
+secpie-scanner.workspace = true
+secpie-scrub.workspace = true
+secpie-types.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

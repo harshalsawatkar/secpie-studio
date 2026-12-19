@@ -1,0 +1,18 @@
+name: Feature Request
+description: Propose a new local capability, rule, or IDE integration
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem & Proposal
+      description: Remember to align proposals with zero-egress, lightweight local constraints.
+    validations:
+      required: true
+  - type: checkboxes
+    id: license
+    attributes:
+      label: Hygiene Check
+      options:
+        - label: This feature does not require CodeQL, Semgrep Registry Rules, or OpenSSL.
+        - label: No proprietary or customer data is included in this issue.

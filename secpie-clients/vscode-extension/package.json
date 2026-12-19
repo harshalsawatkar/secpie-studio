@@ -1,0 +1,57 @@
+{
+  "name": "secpie-local-thin-client",
+  "displayName": "SecPie Local (Optional Thin Client)",
+  "description": "Optional thin VS Code / VSCodium client connecting to local secpie.exe gateway with zero client-side proprietary rules or weights.",
+  "version": "0.2.0",
+  "publisher": "secpie-local",
+  "license": "Apache-2.0",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": ["Other"],
+  "activationEvents": ["onStartupFinished"],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      { "command": "secpie.scanFile", "title": "SecPie: Scan Current File" },
+      { "command": "secpie.scanWorkspace", "title": "SecPie: Scan Workspace" },
+      { "command": "secpie.indexWorkspace", "title": "SecPie: Index Workspace" },
+      { "command": "secpie.checkStatus", "title": "SecPie: Check Local Inference Status" },
+      { "command": "secpie.openAgentPanel", "title": "SecPie: Open Agent Panel" }
+    ],
+    "configuration": {
+      "title": "SecPie Local",
+      "properties": {
+        "secpie.gatewayUrl": {
+          "type": "string",
+          "default": "http://127.0.0.1:8080",
+          "description": "Local loopback SecPie Policy Gateway URL."
+        },
+        "secpie.tokenFile": {
+          "type": "string",
+          "default": "",
+          "description": "Path to CSPRNG session bearer token file created by start-local.ps1."
+        },
+        "secpie.repoId": {
+          "type": "string",
+          "default": "local",
+          "description": "Repository identifier used for indexing and provenance tags."
+        },
+        "secpie.autoScanOnSave": {
+          "type": "boolean",
+          "default": true,
+          "description": "Run SECPIE-* diagnostics scan when saving a file."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "@types/vscode": "^1.90.0",
+    "typescript": "^5.5.0"
+  }
+}

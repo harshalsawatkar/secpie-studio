@@ -1,0 +1,17 @@
+SecPie Studio (Open-Source Local Edition)
+Copyright 2026 SecPie Contributors
+
+This distribution is licensed under the Apache License, Version 2.0.
+
+Optional External Subprocess Integrations (Not Bundled in Binary):
+- Opengrep (LGPL-2.1) — invoked strictly as an isolated external process when installed.
+- Gitleaks (MIT) — invoked strictly as an isolated external process when installed.
+- OSV-Scanner (Apache-2.0) — invoked strictly as an isolated external process when installed.
+- llama.cpp / llama-server (MIT) — downloaded separately by the user.
+- Stock Zed Editor (GPL-3.0) — installed separately and connected via ACP/MCP stdio.
+
+Explicit Exclusions:
+- Zero CodeQL queries.
+- Zero Semgrep Registry Rules.
+- Zero OpenSSL C bindings (uses pure-Rust rustls).
+- Zero Python runtime components.

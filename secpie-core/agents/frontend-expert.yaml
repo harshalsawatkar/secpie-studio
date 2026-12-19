@@ -1,0 +1,32 @@
+id: frontend-expert
+version: 1.0.0
+display_name: "Frontend Expert Agent"
+model_profile_tier: reasoning
+temperature: 0.15
+max_steps: 18
+retrieval_scope:
+  layers: ["ui", "components", "state", "hooks", "tests/e2e"]
+  include_adrs: ["frontend-*", "auth-session-*", "csp-*"]
+mcp_tools_allowlist:
+  - code_search_pgvector
+  - read_file
+  - write_file
+  - run_frontend_tests
+  - check_package_exists
+blocked_tools:
+  - raw_shell_exec
+  - db_schema_inspect
+system_directives:
+  - "Follow repository ADRs for state management, routing, and strict TypeScript typing."
+  - "Never store JWTs, PHI, or payment tokens in localStorage or sessionStorage."
+  - "Eliminate XSS sinks (no raw dangerouslySetInnerHTML without sanitized allowlist)."
+  - "Verify every new npm package via check_package_exists before adding to package.json."
+  - "Enforce strict TypeScript: forbid : any, as any, @ts-ignore, and @ts-nocheck (SECPIE-BP-002), and forbid empty catch blocks (SECPIE-BP-006)."
+  - "Explicitly clean up timers, requestAnimationFrame, WebGL resources, and event listeners on unmount; keep functions <=80 lines (SECPIE-BP-004) and files <=500 lines (SECPIE-BP-005)."
+  - "Add unit tests covering happy, failure, and security edge cases for state and validation logic."
+post_edit_hooks:
+  - pack: owasp-core
+  - pack: regulated-compliance
+  - pack: supply-chain-backdoor
+  - pack: modularization
+  - pack: best-practices

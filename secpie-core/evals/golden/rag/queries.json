@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "description": "Synthetic multi-layer BM25/hybrid retrieval queries against evals/golden/rag/corpus.",
+  "queries": [
+    {
+      "query_id": "rag-ui-01",
+      "query": "SessionDrawer keyboard escape focus trap aria dialog",
+      "layers": ["ui"],
+      "expected_file": "ui/session_drawer.tsx"
+    },
+    {
+      "query_id": "rag-ui-02",
+      "query": "PaymentSummaryCard formattedAmount currencyCode maskedLastFour",
+      "layers": ["ui"],
+      "expected_file": "ui/payment_summary.tsx"
+    },
+    {
+      "query_id": "rag-api-01",
+      "query": "verify_webhook_signature timestamp_skew replay_window constant_time",
+      "layers": ["api"],
+      "expected_file": "api/webhook_verifier.rs"
+    },
+    {
+      "query_id": "rag-api-02",
+      "query": "submit_checkout_order idempotency_header request_timeout",
+      "layers": ["api"],
+      "expected_file": "api/checkout_routes.rs"
+    },
+    {
+      "query_id": "rag-domain-01",
+      "query": "IdempotencyLedger reserve_key duplicate_charge reconciliation",
+      "layers": [],
+      "expected_file": "domain/idempotency_ledger.rs"
+    },
+    {
+      "query_id": "rag-domain-02",
+      "query": "ConsentPolicy evaluate_share_scope audit_purpose retention_days",
+      "layers": [],
+      "expected_file": "domain/consent_policy.rs"
+    },
+    {
+      "query_id": "rag-docs-01",
+      "query": "parameterized query placeholders forbid string concatenation SQL",
+      "layers": [],
+      "expected_file": "docs/adr-001-parameterized-sql.md"
+    },
+    {
+      "query_id": "rag-docs-02",
+      "query": "clean layer hierarchy presentation application domain infrastructure",
+      "layers": [],
+      "expected_file": "docs/adr-002-layer-boundaries.md"
+    }
+  ]
+}

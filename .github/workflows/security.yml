@@ -1,0 +1,79 @@
+name: Security & Payload Scanning
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 3 * * 1'
+
+permissions:
+  actions: read
+  contents: read
+  security-events: write
+
+jobs:
+  gitleaks:
+    name: Secrets Scan (Gitleaks MIT)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_SUMMARY: true
+
+  rust-supply-chain:
+    name: Cargo Deny (RustSec Advisories, Licenses, Bans & Sources)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          arguments: --all-features
+          command-arguments: advisories licenses bans sources
+          manifest-path: secpie-core/Cargo.toml
+          log-level: warn
+
+  osv-scanner:
+    name: SCA Scan (OSV-Scanner Apache-2.0)
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@v2.8.0
+    with:
+      scan-args: |
+        --recursive
+        ./
+
+  opengrep-and-secpie:
+    name: SAST & Dogfood Payload Scan (Opengrep + SecPie SARIF)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: secpie-core
+
+      - name: Run Opengrep (LGPL-2.1 clean-room rules)
+        run: |
+          curl -fsSL "https://github.com/opengrep/opengrep/releases/latest/download/opengrep_manylinux_x86" -o /usr/local/bin/opengrep || true
+          if [ -f /usr/local/bin/opengrep ]; then
+            chmod +x /usr/local/bin/opengrep
+            opengrep scan --config secpie-core/rules/opengrep --error secpie-core secpie-studio/src secpie-clients
+          else
+            echo "::warning::Opengrep unavailable; continuing with native SecPie scan."
+          fi
+
+      - name: Dogfood secpie native scanner (SARIF 2.1.0)
+        working-directory: secpie-core
+        run: |
+          cargo build --release --bin secpie
+          ./target/release/secpie scan --path .. --format sarif > ../secpie.sarif
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: secpie-sarif
+          path: secpie.sarif

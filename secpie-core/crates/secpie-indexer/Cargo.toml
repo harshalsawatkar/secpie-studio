@@ -1,0 +1,25 @@
+[package]
+name = "secpie-indexer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+hex.workspace = true
+secpie-llm.workspace = true
+secpie-scanner.workspace = true
+secpie-store.workspace = true
+secpie-types.workspace = true
+serde.workspace = true
+sha2.workspace = true
+tree-sitter.workspace = true
+tree-sitter-python.workspace = true
+tree-sitter-rust.workspace = true
+tree-sitter-typescript.workspace = true
+walkdir.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio.workspace = true

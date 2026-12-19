@@ -1,0 +1,24 @@
+[package]
+name = "secpie-eval"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+chrono.workspace = true
+secpie-agent.workspace = true
+secpie-indexer.workspace = true
+secpie-llm.workspace = true
+secpie-sandbox.workspace = true
+secpie-scanner.workspace = true
+secpie-scrub.workspace = true
+secpie-store.workspace = true
+secpie-types.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true

@@ -1,0 +1,8 @@
+{
+  "identifier": "default",
+  "description": "Minimal default permissions for SecPie Studio. Arbitrary shell execution is intentionally disallowed.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default"
+  ]
+}

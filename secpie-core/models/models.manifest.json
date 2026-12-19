@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "description": "Pinned SHA-256 manifest for local Apache-2.0 GGUF model weights used by llama-server.",
+  "models": [
+    {
+      "id": "qwen3.5-9b-q4_k_m",
+      "profile": "local-rtx3080",
+      "role": "reasoning_and_agents",
+      "filename": "Qwen3.5-9B-Q4_K_M.gguf",
+      "source_repo": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF",
+      "license": "Apache-2.0",
+      "quantization": "Q4_K_M",
+      "approx_size_bytes": 6200000000,
+      "recommended_ngl": 99,
+      "recommended_ctx_size": 16384,
+      "sha256": "REPLACE_WITH_VERIFIED_SHA256_AFTER_DOWNLOAD"
+    },
+    {
+      "id": "qwen3.5-4b-q4_k_m",
+      "profile": "local-cpu",
+      "role": "reasoning_and_fast_tasks",
+      "filename": "Qwen3.5-4B-Q4_K_M.gguf",
+      "source_repo": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF",
+      "license": "Apache-2.0",
+      "quantization": "Q4_K_M",
+      "approx_size_bytes": 2900000000,
+      "recommended_ngl": 0,
+      "recommended_ctx_size": 8192,
+      "sha256": "REPLACE_WITH_VERIFIED_SHA256_AFTER_DOWNLOAD"
+    },
+    {
+      "id": "qwen3-embedding-0.6b-q8_0",
+      "profile": "shared",
+      "role": "embeddings_1024d",
+      "filename": "Qwen3-Embedding-0.6B-Q8_0.gguf",
+      "source_repo": "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF",
+      "license": "Apache-2.0",
+      "quantization": "Q8_0",
+      "approx_size_bytes": 640000000,
+      "recommended_ngl": 0,
+      "recommended_ctx_size": 8192,
+      "sha256": "REPLACE_WITH_VERIFIED_SHA256_AFTER_DOWNLOAD"
+    }
+  ]
+}

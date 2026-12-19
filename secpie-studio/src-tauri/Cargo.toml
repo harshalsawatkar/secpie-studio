@@ -1,0 +1,31 @@
+[package]
+name = "secpie-studio"
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.89"
+description = "SecPie Studio — zero-egress Tauri v2 Setup Wizard & Control Center"
+license = "LicenseRef-Proprietary"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+chrono = { version = "0.4", features = ["serde"] }
+hex = "0.4"
+rand = "0.8"
+rusqlite = { version = "0.43", features = ["bundled", "modern_sqlite"] }
+secpie-llm = { path = "../../secpie-core/crates/secpie-llm" }
+secpie-sandbox = { path = "../../secpie-core/crates/secpie-sandbox" }
+secpie-scanner = { path = "../../secpie-core/crates/secpie-scanner" }
+secpie-scrub = { path = "../../secpie-core/crates/secpie-scrub" }
+secpie-store = { path = "../../secpie-core/crates/secpie-store" }
+secpie-types = { path = "../../secpie-core/crates/secpie-types" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+uuid = { version = "1", features = ["v4", "serde"] }
+
+[dev-dependencies]
+tempfile = "3"

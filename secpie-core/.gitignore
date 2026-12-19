@@ -1,0 +1,17 @@
+# Rust build outputs
+target/
+
+# Local encrypted database, DPAPI key, CSPRNG session token & env
+data/
+.env
+.env.local
+deploy/.env
+*.api_key
+*.dpapi
+*.db
+*.db-wal
+*.db-shm
+
+# Large local model weights (models.manifest.json stays tracked)
+models/*.gguf
+deploy/models/

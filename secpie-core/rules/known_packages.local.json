@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "description": "Offline known-good package seed for the Slopsquatting Guard. Extend with your internal Artifactory/Nexus/cargo/npm mirror snapshot.",
+  "npm": [
+    "react", "react-dom", "next", "typescript", "vite", "vitest", "playwright",
+    "tailwindcss", "zod", "axios", "lodash", "express", "fastify", "eslint",
+    "prettier", "rxjs", "@types/node", "@types/vscode", "@types/react"
+  ],
+  "pypi": [
+    "fastapi", "uvicorn", "pydantic", "httpx", "pytest", "ruff", "sqlalchemy",
+    "psycopg2-binary", "numpy", "pandas", "requests", "flask", "django", "pyyaml"
+  ],
+  "crates": [
+    "serde", "serde_json", "serde_yaml", "tokio", "axum", "tower", "reqwest",
+    "rusqlite", "regex", "sha2", "hex", "uuid", "chrono", "thiserror", "anyhow",
+    "subtle", "rand", "base64", "aes-gcm", "clap", "tracing", "tracing-subscriber",
+    "tree-sitter", "tree-sitter-rust", "tree-sitter-python", "tree-sitter-typescript",
+    "walkdir", "tempfile", "windows-sys"
+  ],
+  "go": [
+    "github.com/gin-gonic/gin", "github.com/go-chi/chi", "github.com/stretchr/testify",
+    "golang.org/x/crypto", "golang.org/x/sync"
+  ]
+}

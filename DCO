@@ -1,0 +1,15 @@
+# Developer Certificate of Origin (DCO)
+
+Contributions to SecPie Studio must be signed off with the standard DCO 1.1
+attestation:
+
+    git commit -s -m "feat: your change"
+
+By adding a `Signed-off-by: Name <email>` trailer, you certify that you have the
+right to submit your contribution under the repository's Apache-2.0 license,
+consistent with the official DCO 1.1 text at:
+
+    https://developercertificate.org/
+
+The `ci.yml` workflow verifies every commit in a pull request carries a
+`Signed-off-by:` trailer.

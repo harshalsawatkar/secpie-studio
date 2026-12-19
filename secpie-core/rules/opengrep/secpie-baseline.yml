@@ -1,0 +1,33 @@
+rules:
+  - id: SECPIE-PCI-010
+    message: "Weak cryptographic hash (MD5/SHA1) detected; use SHA-256 or SHA-3."
+    severity: ERROR
+    languages: [python, javascript, typescript, rust]
+    pattern-either:
+      - pattern: hashlib.md5(...)
+      - pattern: hashlib.sha1(...)
+      - pattern: crypto.createHash("md5")
+      - pattern: crypto.createHash("sha1")
+    metadata:
+      pack: regulated-compliance
+      controls: ["PCI-DSS-4.0-3.5", "HIPAA-164.312"]
+
+  - id: SECPIE-OWASP-010
+    message: "Potential SQL injection via formatted query string; use parameterized queries."
+    severity: ERROR
+    languages: [python]
+    pattern-either:
+      - pattern: $CURSOR.execute(f"...", ...)
+      - pattern: $CURSOR.execute("..." + $VAR, ...)
+    metadata:
+      pack: owasp-core
+      controls: ["OWASP-A03:2021"]
+
+  - id: SECPIE-OWASP-011
+    message: "Avoid raw dangerouslySetInnerHTML without an explicit sanitization allowlist."
+    severity: ERROR
+    languages: [javascript, typescript]
+    pattern: 'dangerouslySetInnerHTML={{ __html: $X }}'
+    metadata:
+      pack: owasp-core
+      controls: ["OWASP-A03:2021"]

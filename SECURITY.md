@@ -1,0 +1,31 @@
+# Security Policy
+
+## Reporting a Vulnerability
+
+Please **do not** open public issues for security vulnerabilities. Use **GitHub
+Private Vulnerability Reporting** under the repository's **Security** tab.
+
+We acknowledge valid reports within 48 hours and aim to release critical fixes
+within 7 business days.
+
+## Verifying Release Artifacts
+
+Every tagged GitHub Release (`v*`) publishes:
+- `SecPie-Setup.exe` (Windows NSIS installer) + `.sha256` checksum
+- `secpie-windows-x64.zip` (portable CLI, agent YAML specs, baseline rules) + `.sha256`
+- `secpie-studio-windows-x64.spdx.json` (Syft SPDX SBOM) + `.sha256`
+- Free GitHub **SLSA Build Provenance** attestation (verify with `gh attestation verify`)
+
+Example verification on Windows PowerShell:
+
+```powershell
+Get-FileHash .\SecPie-Setup.exe -Algorithm SHA256
+gh attestation verify .\SecPie-Setup.exe --owner harshalsawatkar
+```
+
+## Security Design Guarantees
+
+- **Zero external egress** by default (local inference & embeddings on `127.0.0.1` only).
+- `#![forbid(unsafe_code)]` across all Rust crates except the isolated `secpie-sandbox` Win32 FFI boundary.
+- Pre-flight PHI/PII/secret scrubbing (`secpie-scrub`) before every LLM prompt and memory write.
+- SHA-256 verification required before launching `.gguf` weights via `llama-server`.
