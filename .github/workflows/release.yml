@@ -108,7 +108,7 @@ jobs:
             secpie-studio-windows-x64.spdx.json
 
       - name: Upload portable zip, SBOM & SHA-256 checksums to Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             secpie-windows-x64.zip
