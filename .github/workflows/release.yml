@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   release-windows:
-    name: Build SecPie-Setup.exe (NSIS), SBOM & SLSA Provenance
+    name: Build SecPie Studio NSIS Installer, SBOM & SLSA Provenance
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -73,7 +73,7 @@ jobs:
           projectPath: secpie-studio
           tagName: ${{ github.ref_name }}
           releaseName: 'SecPie Studio v__VERSION__'
-          releaseBody: 'Download SecPie-Setup.exe for the Windows setup wizard and Control Center, or secpie-windows-x64.zip for the portable CLI. Verify integrity with attached .sha256 files, SPDX SBOM, and gh attestation verify.'
+          releaseBody: 'Download SecPie.Studio___VERSION___x64-setup.exe for the Windows setup wizard and Control Center, or secpie-windows-x64.zip for the portable CLI. Note: unsigned beta build — verify integrity with attached .sha256 files, SPDX SBOM, and gh attestation verify.'
           releaseDraft: false
           prerelease: false
 

@@ -4,26 +4,58 @@ updates:
     directory: /secpie-core
     schedule:
       interval: weekly
+    open-pull-requests-limit: 2
     groups:
       rust-minor:
         update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: cargo
     directory: /secpie-studio/src-tauri
     schedule:
       interval: weekly
+    open-pull-requests-limit: 2
+    groups:
+      tauri-minor:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
     directory: /secpie-studio
     schedule:
       interval: weekly
+    open-pull-requests-limit: 2
+    groups:
+      studio-npm:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
     directory: /secpie-clients/vscode-extension
     schedule:
       interval: weekly
+    open-pull-requests-limit: 2
+    groups:
+      vscode-ext-npm:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    open-pull-requests-limit: 2
+    groups:
+      actions:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
