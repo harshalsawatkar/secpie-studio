@@ -131,11 +131,7 @@ pub fn list_memory() -> Result<Vec<MemoryItem>, String> {
     let mut stmt = conn
         .prepare("SELECT * FROM agent_memory LIMIT 200")
         .map_err(|e| format!("Failed preparing agent_memory query: {e}"))?;
-    let col_names: Vec<String> = stmt
-        .column_names()
-        .iter()
-        .map(|name| (*name).to_string())
-        .collect();
+    let col_names: Vec<String> = stmt.column_names().map(str::to_string).collect();
     let mut rows = stmt
         .query([])
         .map_err(|e| format!("Failed querying agent_memory: {e}"))?;
