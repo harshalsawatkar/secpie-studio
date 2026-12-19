@@ -100,7 +100,7 @@ jobs:
           }
 
       - name: Attest SLSA Build Provenance (Free GitHub Artifact Attestations)
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             secpie-studio/src-tauri/target/release/bundle/nsis/*.exe
