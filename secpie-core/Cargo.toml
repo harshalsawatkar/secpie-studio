@@ -24,7 +24,7 @@ rust-version = "1.89"
 license = "LicenseRef-Proprietary"
 
 [workspace.dependencies]
-aes-gcm = "0.10"
+aes-gcm = "0.11"
 anyhow = "1"
 axum = "0.7"
 base64 = "0.22"
