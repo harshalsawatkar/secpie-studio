@@ -38,6 +38,7 @@ import { OverviewTab } from "./tabs/OverviewTab";
 interface DashboardProps {
   profile: HardwareProfileId;
   workspaceRoot: string;
+  onHardwareDetected?: (recommended: HardwareProfileId) => void;
 }
 
 const TABS: { id: DashboardTabId; label: string }[] = [
@@ -70,7 +71,7 @@ function toErrorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-export function Dashboard({ profile, workspaceRoot }: DashboardProps) {
+export function Dashboard({ profile, workspaceRoot, onHardwareDetected }: DashboardProps) {
   const [activeTab, setActiveTab] = useState<DashboardTabId>("overview");
   const [hardware, setHardware] = useState<HardwareReport | null>(null);
   const [agents, setAgents] = useState<AgentDescriptor[]>([]);
@@ -97,8 +98,10 @@ export function Dashboard({ profile, workspaceRoot }: DashboardProps) {
     ]).then(([hw, ag, fi, ev, mem, fx, au]) => {
       if (!active) return;
       const errors: string[] = [];
-      if (hw.status === "fulfilled") setHardware(hw.value);
-      else errors.push(`hardware: ${toErrorMessage(hw.reason)}`);
+      if (hw.status === "fulfilled") {
+        setHardware(hw.value);
+        onHardwareDetected?.(hw.value.recommendedProfile);
+      } else errors.push(`hardware: ${toErrorMessage(hw.reason)}`);
       if (ag.status === "fulfilled") setAgents(ag.value);
       else errors.push(`agents: ${toErrorMessage(ag.reason)}`);
       if (fi.status === "fulfilled") setFindings(fi.value);

@@ -1,7 +1,7 @@
 use crate::helpers::{
     atomic_write_text, core_dir, ensure_api_key_file, find_binary_in_path, find_repo_root,
     find_zed_binary, load_env_map, merge_json_values, parse_nvidia_smi_line,
-    resolve_configured_path, rewrite_repo_root_paths, sandbox_limits_with_env, sha256_file,
+    resolve_configured_path, rewrite_repo_root_paths, sha256_file,
     strip_windows_verbatim, to_forward_slashes, validate_clean_path_str, validate_profile_id,
     zed_settings_path, DEFAULT_EMBEDDING_URL, DEFAULT_INFERENCE_URL,
 };
@@ -11,7 +11,8 @@ use crate::models::{
 };
 use chrono::Utc;
 use secpie_llm::validate_airgap_url;
-use secpie_sandbox::{canonical_jail, run_sandboxed_command};
+use crate::probe::run_hidden_probe;
+use secpie_sandbox::canonical_jail;
 use secpie_scanner::{default_packs, scan_path};
 use secpie_types::{model_profiles, ModelProfile, ScanReport};
 use serde_json::Value;
@@ -141,15 +142,10 @@ fn probe_nvidia_gpu(cwd: &Path) -> (Option<String>, Option<u64>, Option<u64>) {
         "--query-gpu=name,memory.total,memory.used".to_string(),
         "--format=csv,noheader,nounits".to_string(),
     ];
-    let mut limits = sandbox_limits_with_env(&[], 5);
-    limits.memory_limit_bytes = 256 * 1024 * 1024;
-    let Ok(out) = run_sandboxed_command(&nvidia_smi.to_string_lossy(), &args, cwd, &limits) else {
+    let Some(stdout) = run_hidden_probe(&nvidia_smi, &args, cwd, 5) else {
         return (None, None, None);
     };
-    if out.timed_out || out.exit_code != 0 {
-        return (None, None, None);
-    }
-    parse_nvidia_smi_line(&out.stdout)
+    parse_nvidia_smi_line(&stdout)
 }
 
 fn normalize_gib(bytes: u64) -> f64 {
@@ -430,7 +426,7 @@ pub fn wire_zed_config() -> Result<ZedWireResult, String> {
 #[tauri::command]
 pub fn launch_zed(workspace_path: String) -> Result<LaunchZedResult, String> {
     let zed_bin = find_zed_binary().ok_or_else(|| {
-        "Zed executable ('zed') was not found in PATH or standard install location.".to_string()
+        "Zed executable ('zed') was not found in PATH or standard install location. Install with: winget install ZedIndustries.Zed".to_string()
     })?;
     let repo_root = find_repo_root();
     let env_map = load_env_map(&core_dir(&repo_root).join(".env.local"));

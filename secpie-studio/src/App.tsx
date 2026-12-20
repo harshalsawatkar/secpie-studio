@@ -10,6 +10,7 @@ type AppView = "wizard" | "dashboard";
 export function App() {
   const [view, setView] = useState<AppView>("dashboard");
   const [profile, setProfile] = useState<HardwareProfileId>("rtx3080");
+  const [profileLocked, setProfileLocked] = useState(false);
   const [workspaceRoot, setWorkspaceRoot] = useState("");
   const [meta, setMeta] = useState<AppMeta | null>(null);
   const [metaError, setMetaError] = useState<string | null>(null);
@@ -36,8 +37,15 @@ export function App() {
 
   const handleWizardComplete = (nextProfile: HardwareProfileId, nextWorkspace: string) => {
     setProfile(nextProfile);
+    setProfileLocked(true);
     setWorkspaceRoot(nextWorkspace);
     setView("dashboard");
+  };
+
+  const handleHardwareDetected = (recommended: HardwareProfileId) => {
+    if (!profileLocked) {
+      setProfile(recommended);
+    }
   };
 
   return (
@@ -48,7 +56,7 @@ export function App() {
           <div>
             <div className="brand-title">SecPie Studio</div>
             <div className="brand-sub">
-              v{meta?.version ?? "0.2.1"} &middot; {meta?.runtimeMode === "tauri" ? "Tauri v2" : "Offline Preview"}
+              v{meta?.version ?? "0.2.2"} &middot; {meta?.runtimeMode === "tauri" ? "Tauri v2" : "Offline Preview"}
             </div>
           </div>
         </div>
@@ -99,7 +107,11 @@ export function App() {
         {view === "wizard" ? (
           <SetupWizard onComplete={handleWizardComplete} />
         ) : (
-          <Dashboard profile={profile} workspaceRoot={workspaceRoot} />
+          <Dashboard
+            profile={profile}
+            workspaceRoot={workspaceRoot}
+            onHardwareDetected={handleHardwareDetected}
+          />
         )}
       </main>
 

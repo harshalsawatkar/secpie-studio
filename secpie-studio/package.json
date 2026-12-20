@@ -1,7 +1,7 @@
 {
   "name": "secpie-studio",
   "private": true,
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "SecPie Studio — ultra-lightweight zero-egress Tauri v2 desktop Setup Wizard & Control Center",
   "type": "module",
   "scripts": {

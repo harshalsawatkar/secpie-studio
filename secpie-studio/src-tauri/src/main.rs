@@ -4,6 +4,7 @@
 mod commands;
 mod helpers;
 mod models;
+mod probe;
 mod store_commands;
 
 fn main() {
