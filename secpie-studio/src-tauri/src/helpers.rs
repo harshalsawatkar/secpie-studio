@@ -16,15 +16,26 @@ pub const DEFAULT_EMBEDDING_URL: &str = "http://127.0.0.1:8082/v1";
 pub const TEMPLATE_REPO_WIN: &str = r"H:\SGH\SecPie";
 pub const TEMPLATE_REPO_POSIX: &str = "H:/SGH/SecPie";
 
+fn has_core_markers(dir: &Path) -> bool {
+    dir.join("agents").is_dir() || dir.join("rules").is_dir() || dir.join("Cargo.toml").is_file()
+}
+
 fn walk_up_for_core(start: &Path) -> Option<PathBuf> {
     for ancestor in start.ancestors() {
-        if ancestor.join("secpie-core").is_dir() {
+        if has_core_markers(&ancestor.join("secpie-core"))
+            || has_core_markers(&ancestor.join("resources").join("secpie-core"))
+        {
             return Some(ancestor.to_path_buf());
         }
         if ancestor.file_name().and_then(|n| n.to_str()) == Some("secpie-core")
-            && ancestor.join("Cargo.toml").is_file()
+            && has_core_markers(ancestor)
         {
             if let Some(parent) = ancestor.parent() {
+                if parent.file_name().and_then(|n| n.to_str()) == Some("resources") {
+                    if let Some(root) = parent.parent() {
+                        return Some(root.to_path_buf());
+                    }
+                }
                 return Some(parent.to_path_buf());
             }
         }
@@ -59,7 +70,15 @@ pub fn find_repo_root() -> PathBuf {
 }
 
 pub fn core_dir(repo_root: &Path) -> PathBuf {
-    repo_root.join("secpie-core")
+    let direct = repo_root.join("secpie-core");
+    if has_core_markers(&direct) {
+        return direct;
+    }
+    let bundled = repo_root.join("resources").join("secpie-core");
+    if has_core_markers(&bundled) {
+        return bundled;
+    }
+    direct
 }
 
 pub fn load_env_map(env_path: &Path) -> BTreeMap<String, String> {

@@ -55,6 +55,11 @@ jobs:
           Copy-Item "secpie-clients\zed-acp-config" (Join-Path $stage "zed-acp-config") -Recurse
           Compress-Archive -Path "$stage\*" -DestinationPath "secpie-windows-x64.zip" -Force
 
+          # Stage core runtime resources into Tauri bundle so standalone installs work out of the box
+          $resDir = "secpie-studio\src-tauri\resources\secpie-core"
+          New-Item -ItemType Directory -Force -Path $resDir | Out-Null
+          Copy-Item "$stage\*" $resDir -Recurse -Force
+
       - name: Install Studio dependencies & generate Tauri icons
         working-directory: secpie-studio
         shell: pwsh
@@ -82,8 +87,8 @@ jobs:
             | `local-cpu` | `CPU / < 8 GB VRAM` | `Qwen3.5-4B Q4_K_M` | `8K` |
 
             **Downloads:**
-            - `SecPie.Studio___VERSION___x64-setup.exe` — NSIS Setup Wizard & Control Center (OS WebView2)
-            - `secpie-windows-x64.zip` — portable `secpie.exe` CLI, 4 agent specs & baseline rules
+            - `SecPie.Studio___VERSION___x64-setup.exe` — all-in-one NSIS Setup Wizard & Control Center (**bundles `secpie.exe`, 4 agent specs, 5 rule packs, `models.manifest.json` & Zed ACP config** — OS WebView2)
+            - `secpie-windows-x64.zip` — portable `secpie.exe` CLI bundle
             - `secpie-studio-windows-x64.spdx.json` — Syft SPDX SBOM
 
             > **Windows SmartScreen note:** Unsigned beta build (pending OSS code signing). Verify integrity before running (**More info -> Run anyway**):

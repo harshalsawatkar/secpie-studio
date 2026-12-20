@@ -56,7 +56,7 @@ export function App() {
           <div>
             <div className="brand-title">SecPie Studio</div>
             <div className="brand-sub">
-              v{meta?.version ?? "0.2.2"} &middot; {meta?.runtimeMode === "tauri" ? "Tauri v2" : "Offline Preview"}
+              v{meta?.version ?? "0.2.3"} &middot; {meta?.runtimeMode === "tauri" ? "Tauri v2" : "Offline Preview"}
             </div>
           </div>
         </div>

@@ -275,6 +275,14 @@ mod platform {
             .stderr(Stdio::piped())
             .env_clear();
 
+        // Suppress console popups and Windows 11 Terminal 0x800700e8 errors
+        // when GUI-subsystem callers (SecPie Studio) spawn CLI tools.
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+
         for key in &limits.allowed_env_keys {
             if let Ok(val) = std::env::var(key) {
                 cmd.env(key, val);

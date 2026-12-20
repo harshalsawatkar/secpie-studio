@@ -247,8 +247,26 @@ fn invoke_secpie_subcommand(
 #[tauri::command]
 pub async fn run_eval_scorecard() -> Result<SubcommandResult, String> {
     tauri::async_runtime::spawn_blocking(|| {
+        let repo_root = find_repo_root();
+        let core = core_dir(&repo_root);
+        let evals_dir = core.join("evals").join("golden");
+        if !evals_dir.is_dir() {
+            return SubcommandResult {
+                available: false,
+                status: "eval_fixtures_missing".to_string(),
+                max_iterations: None,
+                message: "Golden eval fixtures (evals/golden) are only included in the source repository; point SECPIE_REPO_ROOT to a SecPie clone to run live evals.".to_string(),
+                data: None,
+            };
+        }
         invoke_secpie_subcommand(
-            vec!["eval".to_string(), "--format".to_string(), "json".to_string()],
+            vec![
+                "eval".to_string(),
+                "--core-root".to_string(),
+                strip_windows_verbatim(&core),
+                "--format".to_string(),
+                "json".to_string(),
+            ],
             None,
             "Build secpie-core (cargo build --release --bin secpie) to run live 4-pillar evals.",
         )

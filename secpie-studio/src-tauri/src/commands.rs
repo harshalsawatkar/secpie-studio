@@ -35,6 +35,10 @@ const MONITORED_TOOLS: &[&str] = &[
 
 pub fn secpie_exe_path(core: &Path) -> PathBuf {
     let bin = if cfg!(windows) { "secpie.exe" } else { "secpie" };
+    let bundled = core.join(bin);
+    if bundled.is_file() {
+        return bundled;
+    }
     core.join("target").join("release").join(bin)
 }
 
@@ -369,10 +373,16 @@ pub async fn verify_models() -> Result<Vec<ModelVerificationItem>, String> {
 #[tauri::command]
 pub fn wire_zed_config() -> Result<ZedWireResult, String> {
     let repo_root = find_repo_root();
-    let template_path = repo_root
+    let core = core_dir(&repo_root);
+    let dev_template = repo_root
         .join("secpie-clients")
         .join("zed-acp-config")
         .join("settings.json");
+    let template_path = if dev_template.is_file() {
+        dev_template
+    } else {
+        core.join("zed-acp-config").join("settings.json")
+    };
     let template_raw = fs::read_to_string(&template_path)
         .map_err(|e| format!("Failed reading Zed template '{}': {e}", template_path.display()))?;
     let mut template_val: Value =

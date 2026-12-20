@@ -74,7 +74,7 @@ async function callTauri<T>(
 
 export function getAppMeta(): Promise<AppMeta> {
   return callTauri<AppMeta>("get_app_meta", undefined, () => ({
-    version: "0.2.2",
+    version: "0.2.3",
     airgapMode: true,
     zeroEgressVerified: true,
     defaultProfile: "rtx3080",
