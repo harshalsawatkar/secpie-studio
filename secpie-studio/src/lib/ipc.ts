@@ -69,16 +69,12 @@ async function callTauri<T>(
   if (!isTauriRuntime()) {
     return fallback();
   }
-  try {
-    return await invoke<T>(command, args);
-  } catch {
-    return fallback();
-  }
+  return invoke<T>(command, args);
 }
 
 export function getAppMeta(): Promise<AppMeta> {
   return callTauri<AppMeta>("get_app_meta", undefined, () => ({
-    version: "0.2.0",
+    version: "0.2.1",
     airgapMode: true,
     zeroEgressVerified: true,
     defaultProfile: "rtx3080",
@@ -157,18 +153,14 @@ export async function getEvalScorecard(): Promise<EvalScorecard> {
   if (!isTauriRuntime()) {
     return PREVIEW_EVALS;
   }
-  try {
-    const res = await invoke<RustSubcommandResult>("run_eval_scorecard");
-    if (res.status === "ok" && res.data && typeof res.data === "object") {
-      const candidate = res.data as Partial<EvalScorecard>;
-      if (Array.isArray(candidate.pillars) && typeof candidate.overallScore === "number") {
-        return { ...PREVIEW_EVALS, ...candidate };
-      }
+  const res = await invoke<RustSubcommandResult>("run_eval_scorecard");
+  if (res.status === "ok" && res.data && typeof res.data === "object") {
+    const candidate = res.data as Partial<EvalScorecard>;
+    if (Array.isArray(candidate.pillars) && typeof candidate.overallScore === "number") {
+      return { ...PREVIEW_EVALS, ...candidate };
     }
-    return PREVIEW_EVALS;
-  } catch {
-    return PREVIEW_EVALS;
   }
+  throw new Error(res.message || `Eval scorecard unavailable (${res.status})`);
 }
 
 export async function listMemory(): Promise<MemoryEntry[]> {

@@ -16,6 +16,7 @@ export interface AppMeta {
   zeroEgressVerified: boolean;
   defaultProfile: HardwareProfileId;
   runtimeMode: "tauri" | "preview";
+  workspaceRoot?: string;
 }
 
 export interface ToolStatus {

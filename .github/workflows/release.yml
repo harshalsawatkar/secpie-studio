@@ -73,7 +73,24 @@ jobs:
           projectPath: secpie-studio
           tagName: ${{ github.ref_name }}
           releaseName: 'SecPie Studio v__VERSION__'
-          releaseBody: 'Download SecPie.Studio___VERSION___x64-setup.exe for the Windows setup wizard and Control Center, or secpie-windows-x64.zip for the portable CLI. Note: unsigned beta build — verify integrity with attached .sha256 files, SPDX SBOM, and gh attestation verify.'
+          releaseBody: |
+            **One universal Windows installer** (`SecPie.Studio___VERSION___x64-setup.exe`) automatically detects your hardware and selects the right local profile — zero cloud egress, zero Python runtime.
+
+            | Profile | Auto-Detected Hardware | Model (`Apache-2.0` Q4_K_M) | Context |
+            | --- | --- | --- | --- |
+            | `local-rtx3080` | `NVIDIA >= 8 GB VRAM` | `Qwen3.5-9B Q4_K_M` | `16K` |
+            | `local-cpu` | `CPU / < 8 GB VRAM` | `Qwen3.5-4B Q4_K_M` | `8K` |
+
+            **Downloads:**
+            - `SecPie.Studio___VERSION___x64-setup.exe` — NSIS Setup Wizard & Control Center (OS WebView2)
+            - `secpie-windows-x64.zip` — portable `secpie.exe` CLI, 4 agent specs & baseline rules
+            - `secpie-studio-windows-x64.spdx.json` — Syft SPDX SBOM
+
+            > **Windows SmartScreen note:** Unsigned beta build (pending OSS code signing). Verify integrity before running (**More info -> Run anyway**):
+            > ```powershell
+            > Get-FileHash .\SecPie.Studio___VERSION___x64-setup.exe -Algorithm SHA256
+            > gh attestation verify .\SecPie.Studio___VERSION___x64-setup.exe --owner harshalsawatkar
+            > ```
           releaseDraft: false
           prerelease: false
 
@@ -83,10 +100,13 @@ jobs:
           path: .
           format: spdx-json
           output-file: secpie-studio-windows-x64.spdx.json
+          upload-release-assets: false
 
       - name: Compute SHA-256 checksums for all release artifacts
         shell: pwsh
         run: |
+          $outDir = "dist-checksums"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
           $targets = @()
           $nsisDir = "secpie-studio\src-tauri\target\release\bundle\nsis"
           if (Test-Path $nsisDir) {
@@ -96,7 +116,8 @@ jobs:
           $targets += Get-Item "secpie-studio-windows-x64.spdx.json"
           foreach ($f in $targets) {
             $hash = (Get-FileHash -Path $f.FullName -Algorithm SHA256).Hash.ToLower()
-            "$hash  $($f.Name)" | Out-File -FilePath "$($f.FullName).sha256" -Encoding ascii
+            $safeName = $f.Name -replace ' ', '.'
+            "$hash  $safeName" | Out-File -FilePath (Join-Path $outDir "$safeName.sha256") -Encoding ascii
           }
 
       - name: Attest SLSA Build Provenance (Free GitHub Artifact Attestations)
@@ -112,10 +133,8 @@ jobs:
         with:
           files: |
             secpie-windows-x64.zip
-            secpie-windows-x64.zip.sha256
             secpie-studio-windows-x64.spdx.json
-            secpie-studio-windows-x64.spdx.json.sha256
-            secpie-studio/src-tauri/target/release/bundle/nsis/*.sha256
+            dist-checksums/*.sha256
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

@@ -6,7 +6,7 @@ import { TiltCard } from "../TiltCard";
 interface OverviewTabProps {
   profile: HardwareProfileId;
   hardware: HardwareReport;
-  evals: EvalScorecard;
+  evals: EvalScorecard | null;
   findingCount: number;
   shaderPaused: boolean;
   inferenceActive: boolean;
@@ -33,7 +33,9 @@ export function OverviewTab({
     : 0;
   const ramUsedGb = Math.max(0, hardware.totalRamGb - hardware.availableRamGb);
   const ramPct = hardware.totalRamGb > 0 ? Math.min(100, (ramUsedGb / hardware.totalRamGb) * 100) : 0;
-  const latPct = Math.min(100, (evals.scannerLatencyMs / 2000) * 100);
+  const latPct = evals ? Math.min(100, (evals.scannerLatencyMs / 2000) * 100) : 0;
+  const latLabel = evals ? `${evals.scannerLatencyMs} ms` : "secpie.exe not built";
+  const latWidth = evals ? Math.max(4, latPct) : 0;
 
   return (
     <div className="stack animate-enter">
@@ -98,10 +100,10 @@ export function OverviewTab({
             <div className="bar-row">
               <div className="bar-head">
                 <span>Scanner Latency vs 2000ms Budget</span>
-                <strong>{evals.scannerLatencyMs} ms</strong>
+                <strong>{latLabel}</strong>
               </div>
               <div className="bar-track">
-                <div className="bar-fill bar-amber" style={{ width: `${Math.max(4, latPct).toFixed(1)}%` }} />
+                <div className="bar-fill bar-amber" style={{ width: `${latWidth.toFixed(1)}%` }} />
               </div>
             </div>
           </div>
@@ -118,8 +120,14 @@ export function OverviewTab({
         </TiltCard>
         <TiltCard accent="cyan">
           <div className="muted text-xs">Eval Scorecard</div>
-          <div className="heading-lg mono text-emerald">{Math.round(evals.overallScore * 100)}%</div>
-          <div className="muted text-xs">{evals.passed ? "All thresholds met" : "Regressions found"}</div>
+          <div className="heading-lg mono text-emerald">
+            {evals ? `${Math.round(evals.overallScore * 100)}%` : "—"}
+          </div>
+          <div className="muted text-xs">
+            {evals
+              ? (evals.passed ? "All thresholds met" : "Regressions found")
+              : "Build secpie.exe to run evals"}
+          </div>
         </TiltCard>
         <TiltCard accent="emerald">
           <div className="muted text-xs">Specialist Agents</div>

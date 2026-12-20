@@ -66,6 +66,10 @@ function TabIcon({ id }: { id: DashboardTabId }) {
   }
 }
 
+function toErrorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
 export function Dashboard({ profile, workspaceRoot }: DashboardProps) {
   const [activeTab, setActiveTab] = useState<DashboardTabId>("overview");
   const [hardware, setHardware] = useState<HardwareReport | null>(null);
@@ -78,10 +82,11 @@ export function Dashboard({ profile, workspaceRoot }: DashboardProps) {
   const [shaderPaused, setShaderPaused] = useState(false);
   const [inferenceActive, setInferenceActive] = useState(false);
   const [launchMessage, setLaunchMessage] = useState<string | null>(null);
+  const [loadErrors, setLoadErrors] = useState<string[]>([]);
 
   useEffect(() => {
     let active = true;
-    void Promise.all([
+    void Promise.allSettled([
       detectHardware(),
       listAgents(),
       listFindings(),
@@ -91,13 +96,22 @@ export function Dashboard({ profile, workspaceRoot }: DashboardProps) {
       listAuditAndProvenance(),
     ]).then(([hw, ag, fi, ev, mem, fx, au]) => {
       if (!active) return;
-      setHardware(hw);
-      setAgents(ag);
-      setFindings(fi);
-      setEvals(ev);
-      setMemories(mem);
-      setAttempts(fx);
-      setAuditData(au);
+      const errors: string[] = [];
+      if (hw.status === "fulfilled") setHardware(hw.value);
+      else errors.push(`hardware: ${toErrorMessage(hw.reason)}`);
+      if (ag.status === "fulfilled") setAgents(ag.value);
+      else errors.push(`agents: ${toErrorMessage(ag.reason)}`);
+      if (fi.status === "fulfilled") setFindings(fi.value);
+      else errors.push(`findings: ${toErrorMessage(fi.reason)}`);
+      if (ev.status === "fulfilled") setEvals(ev.value);
+      else errors.push(`evals: ${toErrorMessage(ev.reason)}`);
+      if (mem.status === "fulfilled") setMemories(mem.value);
+      else errors.push(`memory: ${toErrorMessage(mem.reason)}`);
+      if (fx.status === "fulfilled") setAttempts(fx.value);
+      else errors.push(`autofix: ${toErrorMessage(fx.reason)}`);
+      if (au.status === "fulfilled") setAuditData(au.value);
+      else errors.push(`audit: ${toErrorMessage(au.reason)}`);
+      setLoadErrors(errors);
     });
     return () => {
       active = false;
@@ -105,8 +119,12 @@ export function Dashboard({ profile, workspaceRoot }: DashboardProps) {
   }, []);
 
   const handleLaunchZed = async () => {
-    const result = await launchZed(workspaceRoot);
-    setLaunchMessage(result.message);
+    try {
+      const result = await launchZed(workspaceRoot);
+      setLaunchMessage(result.message);
+    } catch (err) {
+      setLaunchMessage(`Failed launching stock Zed: ${toErrorMessage(err)}`);
+    }
   };
 
   return (
@@ -126,7 +144,31 @@ export function Dashboard({ profile, workspaceRoot }: DashboardProps) {
         ))}
       </nav>
 
-      {activeTab === "overview" && hardware && evals && (
+      {loadErrors.length > 0 && (
+        <div
+          className="callout row-between text-xs"
+          role="alert"
+          style={{
+            marginBottom: "16px",
+            borderColor: "rgba(239, 68, 68, 0.45)",
+            background: "var(--red-soft)",
+          }}
+        >
+          <span className="row text-red mono" style={{ gap: "8px" }}>
+            <AlertIcon size={14} />
+            <span>{loadErrors.join(" | ")}</span>
+          </span>
+          <button
+            className="btn btn-ghost btn-sm"
+            type="button"
+            onClick={() => setLoadErrors([])}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {activeTab === "overview" && hardware && (
         <OverviewTab
           profile={profile}
           hardware={hardware}
@@ -142,7 +184,16 @@ export function Dashboard({ profile, workspaceRoot }: DashboardProps) {
       )}
       {activeTab === "agents" && <AgentsTab agents={agents} />}
       {activeTab === "findings" && <FindingsTab findings={findings} />}
-      {activeTab === "evals" && evals && <EvalsTab evals={evals} />}
+      {activeTab === "evals" && (
+        evals ? (
+          <EvalsTab evals={evals} />
+        ) : (
+          <div className="callout callout-amber text-sm">
+            Evals are unavailable until <code>secpie.exe</code> is built (run{" "}
+            <code>cargo build --release --bin secpie</code> in <code>secpie-core</code>).
+          </div>
+        )
+      )}
       {activeTab === "memory" && <MemoryLoopTab memories={memories} attempts={attempts} />}
       {activeTab === "audit" && auditData && <AuditTab data={auditData} />}
     </section>

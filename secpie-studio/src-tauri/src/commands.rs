@@ -19,6 +19,9 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use sysinfo::System;
+
+const BYTES_PER_GIB: f64 = 1_073_741_824.0;
 
 const MONITORED_TOOLS: &[&str] = &[
     "zed",
@@ -49,7 +52,19 @@ pub fn resolve_target_dir(
     };
     let jailed = canonical_jail(&configured_root, &candidate)
         .or_else(|_| canonical_jail(repo_root, &candidate))
-        .map_err(|e| format!("Workspace path rejected by sandbox jail: {e}"))?;
+        .map_err(|e| {
+            if !env_map.contains_key("SECPIE_WORKSPACE_ROOT") {
+                format!(
+                    "Workspace path rejected by sandbox jail ({e}). Save your workspace first by clicking \"Save .env.local & API Key\" on Step 3, or choose a folder inside '{}'.",
+                    strip_windows_verbatim(repo_root)
+                )
+            } else {
+                format!(
+                    "Workspace path rejected by sandbox jail ({e}). Choose a folder inside SECPIE_WORKSPACE_ROOT ('{}') or update it on Step 3 via \"Save .env.local & API Key\".",
+                    strip_windows_verbatim(&configured_root)
+                )
+            }
+        })?;
     if !jailed.is_dir() {
         return Err(format!("Path is not an existing directory: {}", jailed.display()));
     }
@@ -137,12 +152,30 @@ fn probe_nvidia_gpu(cwd: &Path) -> (Option<String>, Option<u64>, Option<u64>) {
     parse_nvidia_smi_line(&out.stdout)
 }
 
+fn normalize_gib(bytes: u64) -> f64 {
+    let gib = (bytes as f64) / BYTES_PER_GIB;
+    if gib.is_finite() && gib >= 0.0 {
+        gib
+    } else {
+        0.0
+    }
+}
+
+fn probe_system_memory_gb() -> (f64, f64) {
+    let mut sys = System::new();
+    sys.refresh_memory();
+    let total_bytes = sys.total_memory();
+    let avail_bytes = sys.available_memory().min(total_bytes);
+    (normalize_gib(total_bytes), normalize_gib(avail_bytes))
+}
+
 fn detect_hardware_sync() -> HardwareReport {
     let repo_root = find_repo_root();
     let core = core_dir(&repo_root);
     let cpu_threads = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(1);
+    let (total_ram_gb, available_ram_gb) = probe_system_memory_gb();
     let (gpu_name, vram_total_mb, vram_used_mb) = probe_nvidia_gpu(&repo_root);
     let mut tools = Vec::with_capacity(MONITORED_TOOLS.len());
     for tool in MONITORED_TOOLS {
@@ -167,8 +200,8 @@ fn detect_hardware_sync() -> HardwareReport {
     };
     HardwareReport {
         cpu_threads,
-        total_ram_gb: 0.0,
-        available_ram_gb: 0.0,
+        total_ram_gb,
+        available_ram_gb,
         gpu_name,
         vram_total_gb: (total_mb as f64) / 1024.0,
         vram_used_gb: (vram_used_mb.unwrap_or(0) as f64) / 1024.0,
@@ -435,4 +468,19 @@ pub async fn run_smoke_scan(workspace_root: String) -> Result<ScanReport, String
     })
     .await
     .map_err(|e| format!("Smoke scan task failed: {e}"))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::probe_system_memory_gb;
+
+    #[test]
+    fn probes_finite_non_negative_ram_with_total_gte_available() {
+        let (total_gb, available_gb) = probe_system_memory_gb();
+        assert!(total_gb.is_finite());
+        assert!(available_gb.is_finite());
+        assert!(total_gb >= 0.0);
+        assert!(available_gb >= 0.0);
+        assert!(total_gb >= available_gb);
+    }
 }

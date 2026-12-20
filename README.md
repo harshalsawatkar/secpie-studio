@@ -5,14 +5,14 @@
 ## Download
 
 Grab the latest Windows installer directly from [GitHub Releases](https://github.com/harshalsawatkar/secpie-studio/releases/latest):
-- **`SecPie.Studio_0.2.0_x64-setup.exe`** — NSIS Setup Wizard & Control Center (~3.85 MB, OS WebView2; future tags follow `SecPie.Studio_<version>_x64-setup.exe`)
+- **`SecPie.Studio_0.2.1_x64-setup.exe`** — NSIS Setup Wizard & Control Center (~3.85 MB, OS WebView2; future tags follow `SecPie.Studio_<version>_x64-setup.exe`)
 - **`secpie-windows-x64.zip`** — portable `secpie.exe` CLI, 4 agent specs, baseline rules
 - Verify downloads using the attached `.sha256` files, SPDX SBOM, and `gh attestation verify`.
 
 > **Windows SmartScreen note:** Current beta releases are unsigned (pending OSS code signing). Click **More info → Run anyway** only after verifying the `.sha256` checksum and SLSA attestation from the release page:
 > ```powershell
-> Get-FileHash .\SecPie.Studio_0.2.0_x64-setup.exe -Algorithm SHA256
-> gh attestation verify .\SecPie.Studio_0.2.0_x64-setup.exe --owner harshalsawatkar
+> Get-FileHash .\SecPie.Studio_0.2.1_x64-setup.exe -Algorithm SHA256
+> gh attestation verify .\SecPie.Studio_0.2.1_x64-setup.exe --owner harshalsawatkar
 > ```
 
 ## Hardware Sizing (Honest Local Benchmarks)

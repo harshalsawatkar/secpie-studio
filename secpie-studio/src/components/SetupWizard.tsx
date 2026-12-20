@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import {
   detectHardware,
+  getAppMeta,
   launchZed,
   runSmokeScan,
   saveWizardConfig,
@@ -8,6 +9,7 @@ import {
   wireZedConfig,
 } from "../lib/ipc";
 import type {
+  AppMeta,
   HardwareProfileId,
   HardwareReport,
   ModelVerificationItem,
@@ -15,6 +17,7 @@ import type {
   WizardConfigResult,
   ZedWireResult,
 } from "../lib/types";
+import { AlertIcon, CpuIcon } from "./Icons";
 import {
   StepHardware,
   StepModels,
@@ -35,9 +38,23 @@ interface SetupWizardProps {
   onComplete: (profile: HardwareProfileId, workspaceRoot: string) => void;
 }
 
+function toErrorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+function readWorkspaceRoot(meta: AppMeta): string | null {
+  if ("workspaceRoot" in meta) {
+    const val = meta.workspaceRoot;
+    if (typeof val === "string" && val.trim().length > 0) {
+      return val.trim();
+    }
+  }
+  return null;
+}
+
 export function SetupWizard({ onComplete }: SetupWizardProps) {
   const [step, setStep] = useState(0);
-  const [workspaceRoot, setWorkspaceRoot] = useState("h:\\SGH\\SecPie");
+  const [workspaceRoot, setWorkspaceRoot] = useState("");
   const [hardware, setHardware] = useState<HardwareReport | null>(null);
   const [selectedProfile, setSelectedProfile] = useState<HardwareProfileId>("rtx3080");
   const [highContext, setHighContext] = useState(false);
@@ -47,53 +64,99 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
   const [scanReport, setScanReport] = useState<ScanReport | null>(null);
   const [launchMessage, setLaunchMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const goToStep = (next: number) => {
+    setError(null);
+    setStep(Math.max(0, Math.min(STEPS.length - 1, next)));
+  };
 
   const probeHardware = async () => {
+    setError(null);
     setLoading(true);
     try {
       const report = await detectHardware();
       setHardware(report);
       setSelectedProfile(report.recommendedProfile);
+    } catch (err) {
+      setError(`Hardware detection failed: ${toErrorMessage(err)}`);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
+    let active = true;
+    const init = async () => {
+      try {
+        const meta = await getAppMeta();
+        if (!active) return;
+        const root = readWorkspaceRoot(meta);
+        if (root) {
+          setWorkspaceRoot((prev) => (prev.trim().length > 0 ? prev : root));
+        }
+        setSelectedProfile(meta.defaultProfile);
+      } catch (err) {
+        if (active) setError(`Failed loading app metadata: ${toErrorMessage(err)}`);
+      }
+      try {
+        const items = await verifyModels();
+        if (active) setModels(items);
+      } catch (err) {
+        if (active) setError(`Model manifest verification failed: ${toErrorMessage(err)}`);
+      }
+    };
     void probeHardware();
-    void verifyModels().then(setModels);
+    void init();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleSaveConfig = async () => {
+    setError(null);
     setLoading(true);
     try {
       setSavedConfig(await saveWizardConfig(selectedProfile, workspaceRoot, highContext));
+    } catch (err) {
+      setError(`Failed saving wizard config: ${toErrorMessage(err)}`);
     } finally {
       setLoading(false);
     }
   };
 
   const handleWireZed = async () => {
+    setError(null);
     setLoading(true);
     try {
       setZedResult(await wireZedConfig());
+    } catch (err) {
+      setError(`Failed wiring stock Zed config: ${toErrorMessage(err)}`);
     } finally {
       setLoading(false);
     }
   };
 
   const handleRunScan = async () => {
+    setError(null);
     setLoading(true);
     try {
       setScanReport(await runSmokeScan(workspaceRoot));
+    } catch (err) {
+      setError(`Smoke scan failed: ${toErrorMessage(err)}`);
     } finally {
       setLoading(false);
     }
   };
 
   const handleLaunchZed = async () => {
-    const res = await launchZed(workspaceRoot);
-    setLaunchMessage(res.message);
+    setError(null);
+    try {
+      const res = await launchZed(workspaceRoot);
+      setLaunchMessage(res.message);
+    } catch (err) {
+      setError(`Failed launching stock Zed: ${toErrorMessage(err)}`);
+    }
   };
 
   return (
@@ -103,7 +166,7 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
           <button
             key={label}
             className={`step-node ${idx === step ? "active" : idx < step ? "done" : ""}`}
-            onClick={() => setStep(idx)}
+            onClick={() => goToStep(idx)}
             aria-current={idx === step ? "step" : undefined}
           >
             <span className="step-num">{idx + 1}</span>
@@ -113,17 +176,55 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
       </nav>
 
       <div key={step} className="glass-panel wizard-card animate-enter">
+        {error && (
+          <div
+            className="callout row-between text-xs"
+            role="alert"
+            style={{ borderColor: "rgba(239, 68, 68, 0.45)", background: "var(--red-soft)" }}
+          >
+            <span className="row text-red mono" style={{ gap: "8px" }}>
+              <AlertIcon size={14} />
+              <span>{error}</span>
+            </span>
+            <button
+              className="btn btn-ghost btn-sm"
+              type="button"
+              onClick={() => setError(null)}
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
         {step === 0 && (
           <StepWelcome workspaceRoot={workspaceRoot} onWorkspaceChange={setWorkspaceRoot} />
         )}
-        {step === 1 && hardware && (
-          <StepHardware
-            hardware={hardware}
-            selectedProfile={selectedProfile}
-            onSelectProfile={setSelectedProfile}
-            onRefresh={() => void probeHardware()}
-            loading={loading}
-          />
+        {step === 1 && (
+          hardware ? (
+            <StepHardware
+              hardware={hardware}
+              selectedProfile={selectedProfile}
+              onSelectProfile={setSelectedProfile}
+              onRefresh={() => void probeHardware()}
+              loading={loading}
+            />
+          ) : (
+            <div className="callout row-between text-sm">
+              <span className="muted">
+                {loading
+                  ? "Probing local CPU, GPU, and toolchain status..."
+                  : "Hardware detection did not return a report yet."}
+              </span>
+              <button
+                className="btn btn-ghost btn-sm"
+                type="button"
+                onClick={() => void probeHardware()}
+                disabled={loading}
+              >
+                <CpuIcon size={14} /> {loading ? "Probing..." : "Re-probe Hardware"}
+              </button>
+            </div>
+          )
         )}
         {step === 2 && (
           <StepModels
@@ -157,7 +258,7 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
           <button
             className="btn btn-ghost"
             disabled={step === 0}
-            onClick={() => setStep((s) => Math.max(0, s - 1))}
+            onClick={() => goToStep(step - 1)}
           >
             Back
           </button>
@@ -167,7 +268,7 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
           {step < STEPS.length - 1 ? (
             <button
               className="btn btn-primary"
-              onClick={() => setStep((s) => Math.min(STEPS.length - 1, s + 1))}
+              onClick={() => goToStep(step + 1)}
             >
               Continue
             </button>

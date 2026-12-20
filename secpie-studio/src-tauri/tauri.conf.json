@@ -1,6 +1,6 @@
 {
   "productName": "SecPie Studio",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "identifier": "io.secpie.studio",
   "build": {
     "beforeDevCommand": "npm run dev",

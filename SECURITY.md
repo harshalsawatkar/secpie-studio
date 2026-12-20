@@ -11,7 +11,7 @@ within 7 business days.
 ## Verifying Release Artifacts
 
 Every tagged GitHub Release (`v*`) publishes:
-- `SecPie.Studio_<version>_x64-setup.exe` (Windows NSIS installer, e.g. `SecPie.Studio_0.2.0_x64-setup.exe`) + `.sha256` checksum
+- `SecPie.Studio_<version>_x64-setup.exe` (Windows NSIS installer, e.g. `SecPie.Studio_0.2.1_x64-setup.exe`) + `.sha256` checksum
 - `secpie-windows-x64.zip` (portable CLI, agent YAML specs, baseline rules) + `.sha256`
 - `secpie-studio-windows-x64.spdx.json` (Syft SPDX SBOM) + `.sha256`
 - Free GitHub **SLSA Build Provenance** attestation (verify with `gh attestation verify`)
@@ -19,8 +19,8 @@ Every tagged GitHub Release (`v*`) publishes:
 Example verification on Windows PowerShell:
 
 ```powershell
-Get-FileHash .\SecPie.Studio_0.2.0_x64-setup.exe -Algorithm SHA256
-gh attestation verify .\SecPie.Studio_0.2.0_x64-setup.exe --owner harshalsawatkar
+Get-FileHash .\SecPie.Studio_0.2.1_x64-setup.exe -Algorithm SHA256
+gh attestation verify .\SecPie.Studio_0.2.1_x64-setup.exe --owner harshalsawatkar
 ```
 
 ## Security Design Guarantees
