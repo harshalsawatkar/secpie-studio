@@ -276,10 +276,14 @@ pub fn validate_clean_path_str(raw: &str) -> Result<String, String> {
     if trimmed.to_ascii_uppercase().starts_with(r"\\?\UNC\") {
         return Err(format!("UNC verbatim path rejected: {trimmed}"));
     }
-    let check_part = if trimmed.len() >= 2 && trimmed.as_bytes()[1] == b':' {
-        &trimmed[2..]
+    let after_verbatim = trimmed.strip_prefix(r"\\?\").unwrap_or(trimmed);
+    let check_part = if after_verbatim.len() >= 2
+        && after_verbatim.as_bytes()[0].is_ascii_alphabetic()
+        && after_verbatim.as_bytes()[1] == b':'
+    {
+        &after_verbatim[2..]
     } else {
-        trimmed
+        after_verbatim
     };
     if check_part.contains(':') {
         return Err(format!("Alternate data stream or illegal colon rejected: {trimmed}"));
@@ -327,9 +331,12 @@ mod tests {
     #[test]
     fn rejects_control_chars_unc_and_ads() {
         assert!(validate_clean_path_str("src/main.rs").is_ok());
+        assert!(validate_clean_path_str(r"C:\Users\alice\repo").is_ok());
+        assert!(validate_clean_path_str(r"\\?\C:\Users\alice\repo").is_ok());
         assert!(validate_clean_path_str("bad\npath").is_err());
         assert!(validate_clean_path_str(r"\\evil\share\x").is_err());
         assert!(validate_clean_path_str(r"\\?\UNC\evil\share\x").is_err());
         assert!(validate_clean_path_str("file.txt:stream").is_err());
+        assert!(validate_clean_path_str(r"\\?\C:\Users\alice\file.txt:ads").is_err());
     }
 }

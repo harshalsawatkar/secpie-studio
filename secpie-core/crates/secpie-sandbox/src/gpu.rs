@@ -93,7 +93,7 @@ mod platform_gpu {
 
             let replace = best
                 .as_ref()
-                .map_or(true, |cur| vram_total_bytes > cur.vram_total_bytes);
+                .is_none_or(|cur| vram_total_bytes > cur.vram_total_bytes);
             if replace {
                 let name = decode_dxgi_description(&desc.Description);
                 best = Some(GpuInfo {
@@ -155,7 +155,7 @@ mod platform_gpu {
             };
             if best
                 .as_ref()
-                .map_or(true, |cur| info.vram_total_bytes > cur.vram_total_bytes)
+                .is_none_or(|cur| info.vram_total_bytes > cur.vram_total_bytes)
             {
                 best = Some(info);
             }

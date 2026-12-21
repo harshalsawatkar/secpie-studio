@@ -208,7 +208,7 @@ jobs:
 
   studio-native-e2e-linux:
     name: Studio Native Binary E2E (tauri-driver + WebdriverIO on Linux)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

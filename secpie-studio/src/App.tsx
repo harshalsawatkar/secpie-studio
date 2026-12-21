@@ -1,4 +1,4 @@
-import { useMemo, useState } from "preact/hooks";
+import { useMemo, useRef, useState } from "preact/hooks";
 import { IdeWorkspaceShell } from "./components/ide/IdeWorkspaceShell";
 import { QuickOpenModal } from "./components/overlays/QuickOpenModal";
 import { SetupPreferencesModal } from "./components/overlays/SetupPreferencesModal";
@@ -96,6 +96,7 @@ function useAppCoreState() {
 
 export function App() {
   const s = useAppCoreState();
+  const userDismissedSetupRef = useRef(false);
   const profileSync = useMemo(
     () => deriveProfileSyncState(s.hardware, s.studioState, s.manualProfile, s.highContext),
     [s.hardware, s.studioState, s.manualProfile, s.highContext],
@@ -104,7 +105,7 @@ export function App() {
   const loadWorkspace = useWorkspaceLoader(
     s.setWorkspaceRoot, s.setTreeEntries, s.setFindings, s.setLastScanMs, s.setOpenWindows,
   );
-  useStudioBootstrapEffect({ ...s, loadWorkspace });
+  useStudioBootstrapEffect({ ...s, userDismissedSetupRef, loadWorkspace });
 
   const tabs = useEditorTabs({
     workspaceRoot: s.workspaceRoot, findings: s.findings, setFindings: s.setFindings,
@@ -117,10 +118,8 @@ export function App() {
   });
 
   useGlobalShortcuts({
-    onOpenFolder: () => void act.openFolder(),
-    onSaveActiveFile: () => void tabs.saveActiveFile(),
-    onQuickOpen: () => s.setQuickOpenOpen(true),
-    onToggleSetup: () => s.setSetupOpen((v) => !v),
+    onOpenFolder: () => void act.openFolder(), onSaveActiveFile: () => void tabs.saveActiveFile(),
+    onQuickOpen: () => s.setQuickOpenOpen(true), onToggleSetup: () => s.setSetupOpen((v) => !v),
     onToggleSidebar: () => s.setSidebarOpen((v) => { persistState({ sidebarOpen: !v }); return !v; }),
     onToggleBottomDrawer: () => s.setBottomDrawerOpen((v) => { persistState({ bottomDrawerOpen: !v }); return !v; }),
     onCloseActiveTab: () => { if (tabs.activeRelPath) tabs.closeTab(tabs.activeRelPath); },
@@ -154,8 +153,8 @@ export function App() {
         ollamaStatus={s.ollamaStatus} slots={s.slots} pluginStatus={s.pluginStatus}
         pluginInstallResult={s.pluginInstallResult} pluginTestResult={s.pluginTestResult}
         zedResult={s.zedResult} savedConfig={s.savedConfig} loading={s.overlayLoading}
-        onSkip={() => { s.setSetupOpen(false); persistState({ setupCompleted: true }); }}
-        onClose={() => s.setSetupOpen(false)} onRefreshHardware={act.refreshHardware}
+        onSkip={() => { userDismissedSetupRef.current = true; s.setSetupOpen(false); persistState({ setupCompleted: true }); }}
+        onClose={() => { userDismissedSetupRef.current = true; s.setSetupOpen(false); }} onRefreshHardware={act.refreshHardware}
         onSelectProfile={(p) => { s.setManualProfile(p); persistState({ profileSource: "manual", selectedProfile: p }); }}
         onToggleHighContext={() => s.setHighContext((v) => !v)} onChangeSlots={s.setSlots}
         onRefreshOllama={act.refreshOllama} onPullModel={act.pullModel}

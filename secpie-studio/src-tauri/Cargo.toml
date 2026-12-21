@@ -5,6 +5,7 @@ edition = "2021"
 rust-version = "1.89"
 description = "SecPie Studio - zero-egress Tauri v2 Editor-First Security IDE & Control Center"
 license = "Apache-2.0"
+publish = false
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

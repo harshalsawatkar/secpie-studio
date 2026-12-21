@@ -41,7 +41,7 @@ jobs:
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check
-          arguments: --all-features --config secpie-core/deny.toml
+          arguments: --all-features --config secpie-studio/src-tauri/deny.toml
           command-arguments: advisories licenses bans sources
           manifest-path: secpie-studio/src-tauri/Cargo.toml
           log-level: warn

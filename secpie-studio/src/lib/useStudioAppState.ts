@@ -99,6 +99,7 @@ export function useStudioBootstrapEffect(params: {
   setSession: (v: WorkspaceSession | null) => void;
   setOpenWindows: (v: WorkspaceSession[]) => void;
   setSetupOpen: (v: boolean) => void;
+  userDismissedSetupRef: { current: boolean };
   setAnnouncement: (v: string) => void;
   loadWorkspace: (root: string) => Promise<void>;
 }) {
@@ -131,7 +132,9 @@ export function useStudioBootstrapEffect(params: {
       if (d.ollamaStatus.status === "fulfilled") params.setOllamaStatus(d.ollamaStatus.value);
       if (d.windowSession.status === "fulfilled" && d.windowSession.value) params.setSession(d.windowSession.value);
       if (d.openWindows.status === "fulfilled") params.setOpenWindows(d.openWindows.value);
-      if (!appMeta?.envConfigured && !saved?.setupCompleted) params.setSetupOpen(true);
+      if (!appMeta?.envConfigured && !saved?.setupCompleted && !params.userDismissedSetupRef.current) {
+        params.setSetupOpen(true);
+      }
       const initRoot =
         (d.windowSession.status === "fulfilled" && d.windowSession.value?.workspaceRoot) ||
         saved?.lastWorkspaceRoot ||

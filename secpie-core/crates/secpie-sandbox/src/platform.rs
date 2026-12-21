@@ -1,7 +1,6 @@
 //! Platform-specific process sandboxing, DPAPI key protection, and Named Pipe helpers.
 
-use super::{CommandOutput, SandboxLimits};
-use secpie_types::{Result, SecPieError};
+use super::SandboxLimits;
 use std::io::Read;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
