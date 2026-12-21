@@ -22,30 +22,33 @@ use window_manager::{build_workspace_session, validate_workspace_dir, StudioWind
 
 fn bind_initial_workspace(app: &tauri::App) {
     let cli_arg = std::env::args().nth(1);
-    let candidate = cli_arg
+    let explicit_path = cli_arg
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(ToString::to_string)
         .or_else(|| load_studio_prefs_sync().last_workspace_root);
 
-    let Some(raw_path) = candidate else {
-        return;
+    let (raw_path, is_explicit) = match explicit_path {
+        Some(p) => (p, true),
+        None => (strip_windows_verbatim(&helpers::find_repo_root()), false),
     };
     let Ok(canon) = validate_workspace_dir(&raw_path) else {
         return;
     };
     let session = build_workspace_session("main", &canon);
-    let dir_name = canon
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("Workspace");
     let _ = app.state::<StudioWindowRegistry>().insert(session);
-    if let Some(main_win) = app.get_webview_window("main") {
-        let _ = main_win.set_title(&format!(
-            "SecPie Studio \u{2014} {dir_name} ({})",
-            strip_windows_verbatim(&canon)
-        ));
+    if is_explicit {
+        let dir_name = canon
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("Workspace");
+        if let Some(main_win) = app.get_webview_window("main") {
+            let _ = main_win.set_title(&format!(
+                "SecPie Studio \u{2014} {dir_name} ({})",
+                strip_windows_verbatim(&canon)
+            ));
+        }
     }
 }
 

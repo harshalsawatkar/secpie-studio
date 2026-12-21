@@ -10,14 +10,16 @@ use crate::models::{
     AppMeta, HardwareReport, ModelVerificationItem, StudioManifest, StudioManifestEntry,
     TimedScanReport, ToolStatus, WizardConfigResult,
 };
+use crate::window_manager::{resolve_bound_workspace, StudioWindowRegistry};
 use secpie_llm::validate_airgap_url;
 use secpie_sandbox::{canonical_jail, detect_primary_gpu};
 use secpie_scanner::{default_packs, scan_path};
 use secpie_types::{model_profiles, ModelProfile};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 use sysinfo::System;
+use tauri::{State, WebviewWindow};
 
 const BYTES_PER_GIB: f64 = 1_073_741_824.0;
 const RTX3080_MIN_VRAM_BYTES: u64 = 8_000 * 1024 * 1024;
@@ -304,12 +306,31 @@ pub async fn verify_models() -> Result<Vec<ModelVerificationItem>, String> {
 }
 
 #[tauri::command]
-pub async fn run_smoke_scan(workspace_root: String) -> Result<TimedScanReport, String> {
+pub async fn run_smoke_scan(
+    window: WebviewWindow,
+    registry: State<'_, StudioWindowRegistry>,
+    workspace_root: String,
+) -> Result<TimedScanReport, String> {
+    let label = window.label().to_string();
+    let requested = if workspace_root.trim().is_empty() {
+        None
+    } else {
+        Some(workspace_root.clone())
+    };
+    let bound_session = if registry.get(&label).is_some() {
+        Some(resolve_bound_workspace(&label, &registry, requested.as_deref(), Path::new("."))?)
+    } else {
+        None
+    };
+
     tauri::async_runtime::spawn_blocking(move || {
         let repo_root = find_repo_root();
         let core = core_dir(&repo_root);
         let (_env_path, env_map) = load_active_env_map(&repo_root);
-        let target = resolve_target_dir(&repo_root, &env_map, &workspace_root)?;
+        let target = match bound_session {
+            Some(sess) => PathBuf::from(sess.workspace_root),
+            None => resolve_target_dir(&repo_root, &env_map, &workspace_root)?,
+        };
         let rules_dir =
             resolve_configured_path(&core, &env_map, "SECPIE_RULES_DIR", core.join("rules"));
         let start = Instant::now();

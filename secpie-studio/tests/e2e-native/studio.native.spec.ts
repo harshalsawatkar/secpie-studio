@@ -49,8 +49,13 @@ describe("SecPie Studio Native Binary E2E (Layer 3)", () => {
     const demoBtn = await waitForTestId("btn-open-demo-sample");
     await demoBtn.click();
 
-    const cmSurface = await waitForTestId("codemirror-surface");
-    await cmSurface.click();
+    const demoFile = await waitForTestId("file-tree-item-src/auth_handler.ts", 15_000);
+    await demoFile.click();
+
+    const cmSurface = await waitForTestId("codemirror-surface", 15_000);
+    const cmContent = cmSurface.$(".cm-content");
+    await cmContent.waitForDisplayed({ timeout: 10_000 });
+    await cmContent.click();
 
     await browser.keys(["End", "Enter", "// native e2e edit"]);
     await browser.keys(["Control", "s"]);
@@ -68,8 +73,9 @@ describe("SecPie Studio Native Binary E2E (Layer 3)", () => {
     assert.match(latencyText, /\d+\s*ms/i);
     assert.equal(latencyText.includes("secpie.exe not built"), false);
 
-    const drawer = $('[data-testid="bottom-problems-drawer"]');
-    assert.equal(await drawer.isExisting(), true);
+    await browser.keys(["Control", "j"]);
+    const drawer = await waitForTestId("bottom-problems-drawer", 5_000);
+    assert.equal(await drawer.isDisplayed(), true);
   });
 
   it("TC-19 & TC-20: installs Antigravity plugin and verifies live stdio MCP handshake", async () => {
@@ -104,7 +110,9 @@ describe("SecPie Studio Native Binary E2E (Layer 3)", () => {
     await dismissSetupIfOpen();
 
     const cmSurface = await waitForTestId("codemirror-surface");
-    await cmSurface.click();
+    const cmContent = cmSurface.$(".cm-content");
+    await cmContent.waitForDisplayed({ timeout: 10_000 });
+    await cmContent.click();
     await browser.keys(["End", "Enter", "// unsaved native buffer"]);
 
     const dirtyDot = await waitForTestId("editor-tab-dirty", 5_000);
