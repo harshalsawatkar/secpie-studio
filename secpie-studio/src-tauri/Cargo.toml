@@ -13,7 +13,7 @@ tauri-build = { version = "2", features = [] }
 chrono = { version = "0.4", features = ["serde"] }
 hex = "0.4"
 rand = "0.8"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-tls"] }
 rusqlite = { version = "0.43", features = ["bundled", "modern_sqlite"] }
 secpie-llm = { path = "../../secpie-core/crates/secpie-llm" }
 secpie-sandbox = { path = "../../secpie-core/crates/secpie-sandbox" }
