@@ -57,7 +57,7 @@ export function MemoryLoopTab({ memories, attempts }: MemoryLoopTabProps) {
 
         <div className="stack-sm">
           {visibleMemories.map((mem) => (
-            <article key={mem.entry_id} className="callout stack-sm">
+            <article key={mem.entry_id} className="callout stack-sm" data-testid="memory-entry-card">
               <div className="row-between">
                 <div className="row" style={{ gap: "6px" }}>
                   <span className="pill pill-cyan">{mem.kind}</span>
@@ -128,22 +128,26 @@ export function MemoryLoopTab({ memories, attempts }: MemoryLoopTabProps) {
                     <span className={`pill ${decisionPill(currentDecision)}`}>
                       decision: {currentDecision}
                     </span>
-                    {!isBlocked && (
-                      <div className="row" style={{ gap: "8px" }}>
-                        <button
-                          className="btn btn-primary btn-sm"
-                          onClick={() => setDecision(attempt.iteration, "approved")}
-                        >
-                          Approve
-                        </button>
-                        <button
-                          className="btn btn-danger btn-sm"
-                          onClick={() => setDecision(attempt.iteration, "rejected")}
-                        >
-                          Reject
-                        </button>
-                      </div>
-                    )}
+                    <div className="row" style={{ gap: "8px" }}>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        data-testid={`autofix-approve-btn-${attempt.iteration}`}
+                        disabled={isBlocked}
+                        onClick={() => setDecision(attempt.iteration, "approved")}
+                      >
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        data-testid={`autofix-reject-btn-${attempt.iteration}`}
+                        disabled={isBlocked}
+                        onClick={() => setDecision(attempt.iteration, "rejected")}
+                      >
+                        Reject
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>

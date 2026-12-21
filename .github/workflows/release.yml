@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   release-windows:
-    name: Build SecPie Studio NSIS Installer, SBOM & SLSA Provenance
+    name: Build SecPie Studio NSIS Installer, Gate Tests, SBOM & SLSA Provenance
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -42,7 +42,7 @@ jobs:
           .\target\release\secpie.exe eval --core-root . --baseline evals\golden\baseline.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Package portable secpie-windows-x64.zip
+      - name: Package portable secpie-windows-x64.zip & stage Tauri resources
         shell: pwsh
         run: |
           $stage = "dist-portable"
@@ -55,12 +55,16 @@ jobs:
           Copy-Item "secpie-clients\zed-acp-config" (Join-Path $stage "zed-acp-config") -Recurse
           Compress-Archive -Path "$stage\*" -DestinationPath "secpie-windows-x64.zip" -Force
 
-          # Stage core runtime resources into Tauri bundle so standalone installs work out of the box
+          # Stage core runtime & Antigravity plugin resources into Tauri bundle
           $resDir = "secpie-studio\src-tauri\resources\secpie-core"
           New-Item -ItemType Directory -Force -Path $resDir | Out-Null
           Copy-Item "$stage\*" $resDir -Recurse -Force
 
-      - name: Install Studio dependencies & generate Tauri icons
+          $pluginResDir = "secpie-studio\src-tauri\resources\secpie-plugin"
+          New-Item -ItemType Directory -Force -Path $pluginResDir | Out-Null
+          Copy-Item "secpie-plugin\*" $pluginResDir -Recurse -Force
+
+      - name: Install Studio deps, generate icons & build UI
         working-directory: secpie-studio
         shell: pwsh
         run: |
@@ -69,6 +73,68 @@ jobs:
           npx tauri icon ..\secpie-plugin\assets\logo.svg
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npx tsc --noEmit
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Gate release on Studio Rust, Vitest (L1) & Playwright UI (L2)
+        shell: pwsh
+        run: |
+          cargo test --manifest-path secpie-studio/src-tauri/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Set-Location secpie-studio
+          npm run test:unit
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npx playwright install chromium
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run test:ui
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload Playwright report on pre-release gate failure
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: release-playwright-report-windows
+          path: secpie-studio/playwright-report/
+          retention-days: 7
+
+      - name: Build Studio release binary & install tauri-driver
+        working-directory: secpie-studio
+        shell: pwsh
+        run: |
+          npx tauri build --no-bundle
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo install tauri-driver --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Sync official msedgedriver to installed WebView2 version
+        shell: pwsh
+        run: |
+          $wv2 = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}').pv
+          $major = ($wv2 -split '\.')[0]
+          $existing = Get-Command msedgedriver.exe -ErrorAction SilentlyContinue
+          $match = $false
+          if ($existing) {
+            $out = & $existing.Source --version 2>$null
+            if ($out -match " $major\.") { $match = $true }
+          }
+          if (-not $match) {
+            $dir = Join-Path $env:RUNNER_TEMP "msedgedriver"
+            New-Item -ItemType Directory -Force -Path $dir | Out-Null
+            $zip = Join-Path $dir "edgedriver.zip"
+            Invoke-WebRequest -Uri "https://msedgedriver.microsoft.com/$wv2/edgedriver_win64.zip" -OutFile $zip
+            Expand-Archive -Path $zip -DestinationPath $dir -Force
+            $dir | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+
+      - name: Gate release on Windows Native WebView2 E2E (L3)
+        working-directory: secpie-studio
+        shell: pwsh
+        env:
+          SECPIE_NATIVE_RELEASE: "1"
+        run: |
+          npm run test:e2e:native
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build NSIS Installer & publish GitHub Release
         uses: tauri-apps/tauri-action@v0
@@ -79,7 +145,15 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: 'SecPie Studio v__VERSION__'
           releaseBody: |
-            **One universal Windows installer** (`SecPie.Studio___VERSION___x64-setup.exe`) automatically detects your hardware and selects the right local profile — zero cloud egress, zero Python runtime.
+            **SecPie Studio v__VERSION__** — Editor-First zero-egress CodeMirror 6 IDE & local AI workspace (`0` cloud egress, `0` Python runtime).
+
+            ### What's New in v0.3.0
+            - **Editor-First CodeMirror 6 IDE:** Opens straight into the syntax-highlighted editor with multi-tab buffers, `Ctrl+P` Quick Open, inline `SECPIE-*` diagnostics, and non-destructive `Ctrl+,` Setup & Preferences overlay.
+            - **Explicit Multi-Window Workspaces:** Isolated per-repo windows (`ws-<sha8>`) with branch pills and zero cross-repo file/finding leakage.
+            - **Native DXGI RTX 3080 10 GB VRAM Detection:** Fast hardware probe + unified profile sync (auto-matching `local-rtx3080` or `local-cpu` with no broken `0.0 / 0.0 GB` bars).
+            - **1-Click Antigravity Plugin + Live MCP Test:** Bundled `secpie-plugin` + `secpie.exe` with real stdio `initialize` / `tools/list` verification and stock Zed ACP wiring.
+            - **Ollama 3-Slot Loopback Setup:** `127.0.0.1:11434` daemon discovery, distinct Approver governance guard, and `10 GB RTX 3080 — Auto Stage Swap (keep_alive: 0)` badge.
+            - **4-Layer Automated Release Gate:** Verified pre-publish across Rust (`cargo test`), Vitest, Playwright zero-egress UI E2E, and Windows WebView2 `tauri-driver` native binary E2E.
 
             | Profile | Auto-Detected Hardware | Model (`Apache-2.0` Q4_K_M) | Context |
             | --- | --- | --- | --- |
@@ -87,7 +161,7 @@ jobs:
             | `local-cpu` | `CPU / < 8 GB VRAM` | `Qwen3.5-4B Q4_K_M` | `8K` |
 
             **Downloads:**
-            - `SecPie.Studio___VERSION___x64-setup.exe` — all-in-one NSIS Setup Wizard & Control Center (**bundles `secpie.exe`, 4 agent specs, 5 rule packs, `models.manifest.json` & Zed ACP config** — OS WebView2)
+            - `SecPie.Studio___VERSION___x64-setup.exe` — all-in-one NSIS installer (**bundles `secpie.exe`, `secpie-plugin`, 4 agent specs, 5 rule packs, `models.manifest.json` & Zed ACP config**)
             - `secpie-windows-x64.zip` — portable `secpie.exe` CLI bundle
             - `secpie-studio-windows-x64.spdx.json` — Syft SPDX SBOM
 
@@ -99,7 +173,7 @@ jobs:
           releaseDraft: false
           prerelease: false
 
-      - name: Generate SPDX SBOM with Syft (no Trivy)
+      - name: Generate SPDX SBOM with Syft
         uses: anchore/sbom-action@v0
         with:
           path: .
@@ -142,6 +216,3 @@ jobs:
             dist-checksums/*.sha256
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      # Optional future upgrade: SignPath Foundation free OSS code signing
-      # (eliminates Windows SmartScreen warning once accepted).

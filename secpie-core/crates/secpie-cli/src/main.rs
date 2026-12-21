@@ -424,14 +424,15 @@ async fn main() -> anyhow::Result<()> {
         Commands::Scan { path, repo_id, format } => run_scan(&cfg, &path, &repo_id, &format)?,
         Commands::Index { path, repo_id } => {
             let store = open_store(&cfg)?;
+            let profile = cfg.active_profile()?;
             let api_key = LlmClient::load_api_key(cfg.api_key_file.as_deref())?;
             let llm = LlmClient::new(
                 cfg.inference_url.clone(),
                 cfg.embedding_url.clone(),
                 api_key,
                 cfg.airgap_mode,
-            )?;
-            let profile = cfg.active_profile()?;
+            )?
+            .with_runtime(profile.runtime);
             let summary = index_workspace(&repo_id, &path, store.as_ref(), Some(&llm), Some(&profile), "HEAD").await?;
             println!("{}", serde_json::to_string_pretty(&summary)?);
         }
@@ -451,7 +452,8 @@ async fn main() -> anyhow::Result<()> {
                 cfg.embedding_url.clone(),
                 api_key,
                 cfg.airgap_mode,
-            )?;
+            )?
+            .with_runtime(profile.runtime);
             let probe = llm.health_probe().await;
             let status = json!({
                 "env": cfg.env,

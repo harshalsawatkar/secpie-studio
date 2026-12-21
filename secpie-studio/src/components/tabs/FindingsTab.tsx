@@ -3,6 +3,7 @@ import type { Finding, Severity } from "../../lib/types";
 
 interface FindingsTabProps {
   findings: Finding[];
+  onSelectFinding?: (finding: Finding) => void;
 }
 
 function severityPillClass(severity: Severity): string {
@@ -18,7 +19,7 @@ function severityPillClass(severity: Severity): string {
   }
 }
 
-export function FindingsTab({ findings }: FindingsTabProps) {
+export function FindingsTab({ findings, onSelectFinding }: FindingsTabProps) {
   const [packFilter, setPackFilter] = useState("all");
   const [severityFilter, setSeverityFilter] = useState<"all" | Severity>("all");
   const [query, setQuery] = useState("");
@@ -57,8 +58,9 @@ export function FindingsTab({ findings }: FindingsTabProps) {
       <div className="glass-panel row" style={{ padding: "12px" }}>
         <input
           className="input"
-          style={{ flex: "1", minWidth: "200px" }}
+          style={{ flex: "1", minWidth: "160px" }}
           type="search"
+          data-testid="findings-filter-query"
           value={query}
           onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)}
           placeholder="Search rule ID, file, or message..."
@@ -78,6 +80,7 @@ export function FindingsTab({ findings }: FindingsTabProps) {
         </select>
         <select
           className="select"
+          data-testid="findings-filter-severity"
           value={severityFilter}
           onChange={(e) =>
             setSeverityFilter((e.currentTarget as HTMLSelectElement).value as "all" | Severity)
@@ -112,7 +115,18 @@ export function FindingsTab({ findings }: FindingsTabProps) {
               </tr>
             ) : (
               filtered.map((f) => (
-                <tr key={f.finding_id}>
+                <tr
+                  key={f.finding_id}
+                  tabIndex={onSelectFinding ? 0 : undefined}
+                  style={onSelectFinding ? { cursor: "pointer" } : undefined}
+                  onClick={() => onSelectFinding?.(f)}
+                  onKeyDown={(e) => {
+                    if (onSelectFinding && (e.key === "Enter" || e.key === " ")) {
+                      e.preventDefault();
+                      onSelectFinding(f);
+                    }
+                  }}
+                >
                   <td className="mono">
                     <strong>{f.rule_id}</strong>
                   </td>

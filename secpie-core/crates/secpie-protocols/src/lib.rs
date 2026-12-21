@@ -35,7 +35,7 @@ pub fn mcp_tools_manifest() -> Value {
             },
             {
                 "name": "secpie_scan_path",
-                "description": "Scan a file or folder with SecPie's 4 deterministic packs (Unicode backdoors, slopsquatting, PCI/HIPAA/OWASP, layering).",
+                "description": "Scan a file or folder with SecPie's 5 deterministic packs (Unicode backdoors, slopsquatting, PCI/HIPAA/OWASP, layering, best-practices).",
                 "inputSchema": {
                     "type": "object",
                     "properties": {

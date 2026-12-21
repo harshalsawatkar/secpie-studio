@@ -45,7 +45,7 @@ export function AuditTab({ data }: AuditTabProps) {
             {data.auditEvents.map((evt) => {
               const entries = Object.entries(evt.redacted_entities);
               return (
-                <tr key={evt.event_id}>
+                <tr key={evt.event_id} data-testid="audit-event-row">
                   <td className="mono text-xs">
                     <strong>{evt.event_id}</strong>
                     <div className="muted">{evt.created_at.slice(0, 19).replace("T", " ")}</div>
@@ -96,7 +96,7 @@ export function AuditTab({ data }: AuditTabProps) {
             </thead>
             <tbody>
               {data.provenanceTags.map((tag) => (
-                <tr key={tag.tag_id}>
+                <tr key={tag.tag_id} data-testid="provenance-row">
                   <td className="mono text-xs">{tag.file_path}</td>
                   <td className="mono text-xs muted">
                     {tag.line_ranges.map(([s, e]) => `${s}-${e}`).join(", ") || "-"}

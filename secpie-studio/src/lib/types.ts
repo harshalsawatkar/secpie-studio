@@ -2,21 +2,42 @@ export type HardwareProfileId = "rtx3080" | "laptop-cpu";
 
 export type Severity = "critical" | "high" | "medium" | "low";
 
-export type DashboardTabId =
-  | "overview"
-  | "agents"
+export type InspectorTabId =
   | "findings"
-  | "evals"
+  | "agents"
   | "memory"
-  | "audit";
+  | "audit"
+  | "evals";
+
+export type DashboardTabId = "overview" | InspectorTabId;
+
+export type WorkbenchMode = "code" | "factory";
+
+export type ProfileSyncSource = "probing" | "auto" | "saved" | "manual_override";
+
+export interface ProfileSyncState {
+  activeProfile: HardwareProfileId;
+  recommendedProfile: HardwareProfileId;
+  source: ProfileSyncSource;
+  inferenceMode: "gpu" | "cpu";
+  highContext: boolean;
+}
 
 export interface AppMeta {
+  appName?: string;
   version: string;
   airgapMode: boolean;
+  airgapUrlsValid?: boolean;
   zeroEgressVerified: boolean;
   defaultProfile: HardwareProfileId;
+  activeProfile?: string;
+  highContext?: boolean;
   runtimeMode: "tauri" | "preview";
   workspaceRoot?: string;
+  repoRoot?: string;
+  dbExists?: boolean;
+  envConfigured?: boolean;
+  secpieExeReady?: boolean;
 }
 
 export interface ToolStatus {
@@ -32,8 +53,12 @@ export interface HardwareReport {
   gpuName: string | null;
   vramTotalGb: number;
   vramUsedGb: number;
+  gpuUtilizationPct?: number | null;
+  gpuTemperatureC?: number | null;
+  gpuSource?: string;
   recommendedProfile: HardwareProfileId;
   tools: ToolStatus[];
+  secpieExeReady?: boolean;
 }
 
 export interface ModelVerificationItem {
@@ -65,6 +90,13 @@ export interface ZedWireResult {
   antigravityPluginReady: boolean;
 }
 
+export interface LaunchZedResult {
+  launched: boolean;
+  message: string;
+  executable?: string;
+  workspacePath?: string;
+}
+
 export interface Finding {
   finding_id: string;
   rule_id: string;
@@ -84,6 +116,12 @@ export interface ScanReport {
   packs: string[];
   engine_status: Record<string, string>;
   findings: Finding[];
+  durationMs?: number;
+}
+
+export interface TimedScanReport {
+  report: ScanReport;
+  durationMs: number;
 }
 
 export interface AgentDescriptor {
@@ -121,6 +159,14 @@ export interface EvalScorecard {
   regressions: string[];
   pillars: EvalPillarScore[];
 }
+
+export type EvalScorecardResult =
+  | { kind: "ready"; scorecard: EvalScorecard }
+  | {
+      kind: "fixtures_missing" | "binary_missing" | "error";
+      status: string;
+      message: string;
+    };
 
 export type MemoryKind = "Lesson" | "VerifiedFix" | "Convention" | "UserCorrection";
 
@@ -184,4 +230,178 @@ export interface ProvenanceTag {
 export interface AuditAndProvenance {
   auditEvents: AuditEvent[];
   provenanceTags: ProvenanceTag[];
+}
+
+export interface WorkspaceTreeEntry {
+  relPath: string;
+  name: string;
+  isDir: boolean;
+  depth?: number;
+  sizeBytes: number;
+  language: string;
+}
+
+export interface WorkspaceTree {
+  root: string;
+  repoId?: string;
+  entries: WorkspaceTreeEntry[];
+  truncated: boolean;
+}
+
+export interface WorkspaceFileContent {
+  relPath: string;
+  content: string;
+  sha256: string;
+  language: string;
+  sizeBytes: number;
+}
+
+export interface WriteFileResult {
+  sha256: string;
+  bytesWritten: number;
+  scanReport: ScanReport;
+  scanDurationMs: number;
+}
+
+export interface OpenEditorTab {
+  relPath: string;
+  content: string;
+  savedContent: string;
+  sha256: string;
+  language: string;
+  dirty: boolean;
+  cursorLine: number;
+  cursorCol: number;
+}
+
+export type ModelRuntimeKind = "ollama" | "llama-server" | "vllm";
+
+export type VramSwapPolicy = "sequentialSwap" | "concurrentResident" | "cpuOnly";
+
+export interface OllamaModelInfo {
+  name: string;
+  sizeBytes: number;
+  modifiedAt: string;
+  digest: string;
+  family?: string | null;
+  parameterSize?: string | null;
+  quantizationLevel?: string | null;
+}
+
+export interface OllamaLoadedModel {
+  name: string;
+  sizeBytes?: number;
+  sizeVramBytes: number;
+  expiresAt: string;
+}
+
+export interface OllamaStatus {
+  installed: boolean;
+  binaryPath: string | null;
+  running: boolean;
+  baseUrl: string;
+  version: string | null;
+  installedModels: OllamaModelInfo[];
+  loadedModels: OllamaLoadedModel[];
+  error: string | null;
+}
+
+export interface FactoryModelSlots {
+  runtime: ModelRuntimeKind;
+  baseUrl: string;
+  codingModel: string;
+  reviewerModel: string;
+  approverModel: string;
+  embeddingModel: string;
+  allowSameModelOverride: boolean;
+  swapPolicy: VramSwapPolicy;
+  numCtx: number;
+}
+
+export interface SaveModelSlotsResult {
+  slots: FactoryModelSlots;
+  swapPolicy: VramSwapPolicy;
+  approverSeparation: string;
+  envFilePath: string;
+}
+
+export interface PullOllamaResult {
+  ok: boolean;
+  modelTag: string;
+  status: string;
+}
+
+export interface StudioPrefsPayload {
+  setupCompleted: boolean;
+  lastWorkspaceRoot: string | null;
+  recentWorkspaces: string[];
+  selectedProfile: HardwareProfileId | null;
+  highContext: boolean;
+  openTabs: string[];
+  activeTab: string | null;
+  modelSlots?: FactoryModelSlots | null;
+}
+
+export interface StudioState {
+  setupCompleted: boolean;
+  lastWorkspaceRoot: string | null;
+  recentWorkspaces: string[];
+  openTabs: string[];
+  activeTab: string | null;
+  sidebarOpen: boolean;
+  inspectorTab: InspectorTabId;
+  bottomDrawerOpen: boolean;
+  profileSource: "auto" | "manual";
+  selectedProfile: HardwareProfileId;
+  highContext: boolean;
+  modelSlots?: FactoryModelSlots;
+}
+
+export interface WorkspaceSession {
+  windowLabel: string;
+  workspaceRoot: string;
+  repoId: string;
+  gitRoot: string | null;
+  currentBranch: string | null;
+  openedAt: string;
+}
+
+export interface AntigravityPluginStatus {
+  installed: boolean;
+  wired: boolean;
+  pluginDir: string;
+  pluginVersion?: string | null;
+  configuredCommand: string | null;
+  commandExists: boolean;
+  staleCommand: boolean;
+  disabledInConfig?: boolean;
+  bundledAvailable?: boolean;
+  resolvedExePath?: string | null;
+  statusMessage: string;
+}
+
+export interface AntigravityPluginInstallResult {
+  installed: boolean;
+  pluginDir: string;
+  mcpConfigPath: string;
+  commandPath: string;
+  workspaceRoot?: string;
+  apiKeyReady?: boolean;
+  message: string;
+}
+
+export interface AntigravityPluginTestResult {
+  ok: boolean;
+  serverName: string | null;
+  serverVersion: string | null;
+  toolCount: number;
+  tools: string[];
+  latencyMs: number;
+  error: string | null;
+}
+
+export interface NoticeItem {
+  id: string;
+  kind: "info" | "success" | "warning" | "error";
+  message: string;
 }

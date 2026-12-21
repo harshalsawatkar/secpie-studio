@@ -89,25 +89,48 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        working-directory: secpie-core
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: secpie-core
+          workspaces: |
+            secpie-core
+            secpie-studio/src-tauri
 
-      - name: Clippy strict lint
+      - name: Install Linux Tauri system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - name: Clippy strict lint (secpie-core)
+        working-directory: secpie-core
         run: cargo clippy --workspace --all-targets -- -D warnings
 
-      - name: Workspace tests
+      - name: Workspace tests (secpie-core)
+        working-directory: secpie-core
         run: cargo test --workspace
 
+      - name: Prepare Studio dist and icons for Tauri tests
+        working-directory: secpie-studio
+        shell: bash
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+          npx tauri icon ../secpie-plugin/assets/logo.svg
+          mkdir -p dist
+
+      - name: Studio Rust unit & integration tests (Layer 0)
+        run: cargo test --manifest-path secpie-studio/src-tauri/Cargo.toml
+
       - name: 4-Pillar Golden Evals Gate
+        working-directory: secpie-core
+        shell: bash
         run: |
           cargo build --release --bin secpie
           if [ "${{ runner.os }}" = "Windows" ]; then
@@ -115,14 +138,14 @@ jobs:
           else
             ./target/release/secpie eval --core-root . --baseline evals/golden/baseline.json
           fi
-        shell: bash
 
       - name: Rustfmt check (non-blocking until rustfmt run locally)
+        working-directory: secpie-core
         continue-on-error: true
         run: cargo fmt --all -- --check
 
   frontend-and-scripts:
-    name: Studio UI, Extension & PS 5.1 Syntax
+    name: Studio UI, Vitest, Playwright, Extension & PS 5.1 Syntax
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -138,6 +161,29 @@ jobs:
           npx tsc --noEmit
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run Vitest component & IPC mock tests (Layer 1)
+        working-directory: secpie-studio
+        run: |
+          npm run test:unit
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Install Playwright Chromium & run UI E2E tests (Layer 2)
+        working-directory: secpie-studio
+        run: |
+          npx playwright install chromium
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run test:ui
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload Playwright failure report
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report-${{ runner.os }}
+          path: secpie-studio/playwright-report/
+          retention-days: 7
 
       - name: Compile optional VS Code extension
         working-directory: secpie-clients/vscode-extension
@@ -159,3 +205,53 @@ jobs:
             }
           }
           exit $failed
+
+  studio-native-e2e-linux:
+    name: Studio Native Binary E2E (tauri-driver + WebdriverIO on Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            secpie-core
+            secpie-studio/src-tauri
+
+      - name: Install WebKitGTK, WebKitWebDriver & Xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev webkit2gtk-driver xvfb
+
+      - name: Install tauri-driver (MIT/Apache-2.0)
+        run: cargo install tauri-driver --locked
+
+      - name: Build bundled secpie binary, stage resources & build Studio binary
+        run: |
+          cargo build --release --manifest-path secpie-core/Cargo.toml --bin secpie
+          mkdir -p secpie-studio/src-tauri/resources/secpie-core/models
+          cp secpie-core/target/release/secpie secpie-studio/src-tauri/resources/secpie-core/
+          cp -r secpie-core/rules secpie-core/agents secpie-studio/src-tauri/resources/secpie-core/
+          cp secpie-core/models/models.manifest.json secpie-studio/src-tauri/resources/secpie-core/models/
+          cp -r secpie-clients/zed-acp-config secpie-studio/src-tauri/resources/secpie-core/
+          mkdir -p secpie-studio/src-tauri/resources/secpie-plugin
+          cp -r secpie-plugin/* secpie-studio/src-tauri/resources/secpie-plugin/
+          cd secpie-studio
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+          npx tauri icon ../secpie-plugin/assets/logo.svg
+          npx tauri build --debug --no-bundle
+
+      - name: Run WebdriverIO native Tauri E2E (Layer 3)
+        working-directory: secpie-studio
+        run: xvfb-run --auto-servernum npm run test:e2e:native
+
+      - name: Upload native E2E logs on failure
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: wdio-native-logs-linux
+          path: secpie-studio/tests/e2e-native/
+          retention-days: 7

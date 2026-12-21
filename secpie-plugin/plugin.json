@@ -2,7 +2,7 @@
   "name": "secpie",
   "displayName": "SecPie Local AI Security & Agents",
   "description": "Zero-Python, local zero-egress SecPie role agents (Frontend, UI/UX, Backend, Architecture), security and layering rules, llama-server setup skill, and native Rust MCP tools.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "Scan this workspace with SecPie for hidden Unicode backdoors, secrets, and layering violations",

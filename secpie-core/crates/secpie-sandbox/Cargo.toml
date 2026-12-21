@@ -11,6 +11,7 @@ secpie-types.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true
+windows = { version = "0.58", default-features = false, features = ["Win32_Graphics_Dxgi", "Win32_Foundation"] }
 
 [dev-dependencies]
 tempfile.workspace = true

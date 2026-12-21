@@ -2,6 +2,8 @@
 //! Air-gapped OpenAI-compatible inference & embedding client (`llama-server` primary,
 //! optional Ollama fallback, and enterprise vLLM profile parity).
 
+pub mod ollama;
+
 use reqwest::Client;
 use secpie_types::{ChatMessage, ModelProfile, ModelRuntime, Result, SecPieError};
 use serde::{Deserialize, Serialize};
@@ -116,6 +118,7 @@ pub struct LlmClient {
     embedding_url: String,
     api_key: Option<String>,
     airgap_mode: bool,
+    runtime: Option<ModelRuntime>,
 }
 
 impl LlmClient {
@@ -140,7 +143,13 @@ impl LlmClient {
             embedding_url: embedding_url.trim_end_matches('/').to_string(),
             api_key,
             airgap_mode,
+            runtime: None,
         })
+    }
+
+    pub fn with_runtime(mut self, runtime: ModelRuntime) -> Self {
+        self.runtime = Some(runtime);
+        self
     }
 
     pub fn load_api_key(path: Option<&Path>) -> Result<Option<String>> {
@@ -252,9 +261,12 @@ impl LlmClient {
             .collect())
     }
 
-    pub async fn health_probe(&self) -> Value {
+    pub async fn health_probe_for(&self, runtime: ModelRuntime) -> Value {
         let base = self.inference_url.trim_end_matches("/v1");
-        let health_url = format!("{base}/health");
+        let health_url = match runtime {
+            ModelRuntime::Ollama => format!("{base}/api/version"),
+            _ => format!("{base}/health"),
+        };
         let mut req = self.http.get(&health_url).timeout(Duration::from_secs(3));
         if let Some(key) = &self.api_key {
             req = req.bearer_auth(key);
@@ -271,6 +283,17 @@ impl LlmClient {
                 "url": health_url,
             }),
         }
+    }
+
+    pub async fn health_probe(&self) -> Value {
+        let inferred = self.runtime.unwrap_or_else(|| {
+            if self.inference_url.contains(":11434") {
+                ModelRuntime::Ollama
+            } else {
+                ModelRuntime::LlamaServer
+            }
+        });
+        self.health_probe_for(inferred).await
     }
 }
 

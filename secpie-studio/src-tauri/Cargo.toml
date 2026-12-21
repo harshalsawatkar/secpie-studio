@@ -1,9 +1,9 @@
 [package]
 name = "secpie-studio"
-version = "0.2.3"
+version = "0.3.0"
 edition = "2021"
 rust-version = "1.89"
-description = "SecPie Studio — zero-egress Tauri v2 Setup Wizard & Control Center"
+description = "SecPie Studio - zero-egress Tauri v2 Editor-First Security IDE & Control Center"
 license = "Apache-2.0"
 
 [build-dependencies]
@@ -13,6 +13,7 @@ tauri-build = { version = "2", features = [] }
 chrono = { version = "0.4", features = ["serde"] }
 hex = "0.4"
 rand = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 rusqlite = { version = "0.43", features = ["bundled", "modern_sqlite"] }
 secpie-llm = { path = "../../secpie-core/crates/secpie-llm" }
 secpie-sandbox = { path = "../../secpie-core/crates/secpie-sandbox" }
@@ -25,8 +26,10 @@ serde_json = "1"
 sha2 = "0.10"
 sysinfo = { version = "=0.38.4", default-features = false, features = ["system"] }
 tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 uuid = { version = "1", features = ["v4", "serde"] }
+walkdir = "2"
 
 [dev-dependencies]
 tempfile = "3"

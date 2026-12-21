@@ -38,6 +38,13 @@ jobs:
           command-arguments: advisories licenses bans sources
           manifest-path: secpie-core/Cargo.toml
           log-level: warn
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          arguments: --all-features --config secpie-core/deny.toml
+          command-arguments: advisories licenses bans sources
+          manifest-path: secpie-studio/src-tauri/Cargo.toml
+          log-level: warn
 
   osv-scanner:
     name: SCA Scan (OSV-Scanner Apache-2.0)

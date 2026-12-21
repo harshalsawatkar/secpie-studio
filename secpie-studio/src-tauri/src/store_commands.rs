@@ -1,7 +1,7 @@
-use crate::commands::{resolve_target_dir, secpie_exe_path};
+use crate::fs_utils::sandbox_limits_with_env;
 use crate::helpers::{
-    core_dir, find_repo_root, load_env_map, resolve_configured_path, sandbox_limits_with_env,
-    scrub_opt, strip_windows_verbatim,
+    core_dir, find_repo_root, load_active_env_map, mutable_data_dir, resolve_configured_path,
+    resolve_target_dir, scrub_opt, secpie_exe_path, strip_windows_verbatim,
 };
 use crate::models::{AuditAndProvenance, MemoryItem, SubcommandResult};
 use rusqlite::types::ValueRef;
@@ -15,13 +15,13 @@ use std::path::PathBuf;
 
 fn configured_db_path() -> PathBuf {
     let repo_root = find_repo_root();
-    let core = core_dir(&repo_root);
-    let env_map = load_env_map(&core.join(".env.local"));
+    let mutable = mutable_data_dir(&repo_root);
+    let (_env_path, env_map) = load_active_env_map(&repo_root);
     resolve_configured_path(
-        &core,
+        &mutable,
         &env_map,
         "SECPIE_SQLITE_PATH",
-        core.join("data").join("secpie_local.db"),
+        mutable.join("data").join("secpie_local.db"),
     )
 }
 
@@ -81,7 +81,7 @@ fn map_memory_row(
     let plain = if encrypted_at_rest {
         match cipher.and_then(|c| c.decrypt(&raw_content).ok()) {
             Some(text) => text,
-            None => "[encrypted entry — key unavailable]".to_string(),
+            None => "[encrypted entry - key unavailable]".to_string(),
         }
     } else {
         raw_content
@@ -275,19 +275,38 @@ pub async fn run_eval_scorecard() -> Result<SubcommandResult, String> {
     .map_err(|e| format!("Eval task failed: {e}"))
 }
 
+fn validate_agent_id(raw: Option<String>) -> Result<String, String> {
+    let trimmed = raw.as_deref().map(str::trim).unwrap_or("");
+    if trimmed.is_empty() {
+        return Ok("backend-expert".to_string());
+    }
+    if trimmed.len() > 64
+        || !trimmed
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+    {
+        return Err(format!("Invalid agent identifier: '{trimmed}'"));
+    }
+    Ok(trimmed.to_string())
+}
+
 #[tauri::command]
 pub async fn run_autofix_loop(
     target_path: String,
     max_iterations: Option<u32>,
+    agent: Option<String>,
 ) -> Result<SubcommandResult, String> {
     let cap = max_iterations.unwrap_or(3).clamp(1, 5);
+    let selected_agent = validate_agent_id(agent)?;
     tauri::async_runtime::spawn_blocking(move || {
         let repo_root = find_repo_root();
-        let env_map = load_env_map(&core_dir(&repo_root).join(".env.local"));
+        let (_env_path, env_map) = load_active_env_map(&repo_root);
         let validated = resolve_target_dir(&repo_root, &env_map, &target_path)?;
         Ok(invoke_secpie_subcommand(
             vec![
                 "autofix".to_string(),
+                "--agent".to_string(),
+                selected_agent,
                 "--path".to_string(),
                 strip_windows_verbatim(&validated),
                 "--max-iterations".to_string(),

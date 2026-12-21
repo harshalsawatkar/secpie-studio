@@ -311,7 +311,7 @@ export function ShieldCanvas({
         : label;
 
   return (
-    <div className="shield-stage">
+    <div className="shield-stage" data-testid="shield-canvas">
       {fallbackMode ? (
         <FallbackEmblem isPaused={effectivelyPaused} />
       ) : (

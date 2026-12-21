@@ -41,12 +41,17 @@ pub struct AppState {
 impl AppState {
     pub fn build(config: GatewayConfig, store: Arc<dyn StoreBackend>) -> secpie_types::Result<Self> {
         let api_key = LlmClient::load_api_key(config.api_key_file.as_deref())?;
+        let runtime = config
+            .active_profile()
+            .map(|p| p.runtime)
+            .unwrap_or(secpie_types::ModelRuntime::LlamaServer);
         let llm = LlmClient::new(
             config.inference_url.clone(),
             config.embedding_url.clone(),
             api_key,
             config.airgap_mode,
-        )?;
+        )?
+        .with_runtime(runtime);
         let agents = Arc::new(load_agent_specs(&config.agents_dir));
         Ok(Self {
             config,

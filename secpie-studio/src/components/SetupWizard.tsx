@@ -141,7 +141,8 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
     setError(null);
     setLoading(true);
     try {
-      setScanReport(await runSmokeScan(workspaceRoot));
+      const timed = await runSmokeScan(workspaceRoot);
+      setScanReport(timed.report);
     } catch (err) {
       setError(`Smoke scan failed: ${toErrorMessage(err)}`);
     } finally {

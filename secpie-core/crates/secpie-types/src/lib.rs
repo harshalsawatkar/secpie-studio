@@ -1,10 +1,18 @@
 #![forbid(unsafe_code)]
 
+mod config;
+mod factory_types;
+
+pub use config::{model_profiles, GatewayConfig, ModelProfile, ModelRuntime};
+pub use factory_types::{
+    FactoryModelSlots, OllamaChatMetrics, OllamaLoadedModel, OllamaModelInfo, OllamaStatus,
+    VramSwapPolicy,
+};
+
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 use thiserror::Error;
 use uuid::Uuid;
 
@@ -35,117 +43,6 @@ pub enum SecPieError {
 }
 
 pub type Result<T> = std::result::Result<T, SecPieError>;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum ModelRuntime {
-    LlamaServer,
-    Ollama,
-    Vllm,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ModelProfile {
-    pub profile_id: String,
-    pub runtime: ModelRuntime,
-    pub reasoning_model: String,
-    pub fim_model: String,
-    pub embedding_model: String,
-    pub origin_policy: String,
-    pub ctx_size: u32,
-    pub cache_type_k: String,
-    pub cache_type_v: String,
-}
-
-pub fn model_profiles() -> BTreeMap<String, ModelProfile> {
-    let mut map = BTreeMap::new();
-    map.insert(
-        "local-rtx3080".to_string(),
-        ModelProfile {
-            profile_id: "local-rtx3080".to_string(),
-            runtime: ModelRuntime::LlamaServer,
-            reasoning_model: "Qwen3.5-9B-Q4_K_M.gguf".to_string(),
-            fim_model: "Qwen3.5-4B-Q4_K_M.gguf".to_string(),
-            embedding_model: "Qwen3-Embedding-0.6B-Q8_0.gguf".to_string(),
-            origin_policy: "open_weight_apache2".to_string(),
-            ctx_size: 16384,
-            cache_type_k: "q8_0".to_string(),
-            cache_type_v: "q8_0".to_string(),
-        },
-    );
-    map.insert(
-        "local-cpu".to_string(),
-        ModelProfile {
-            profile_id: "local-cpu".to_string(),
-            runtime: ModelRuntime::LlamaServer,
-            reasoning_model: "Qwen3.5-4B-Q4_K_M.gguf".to_string(),
-            fim_model: "Qwen3.5-4B-Q4_K_M.gguf".to_string(),
-            embedding_model: "Qwen3-Embedding-0.6B-Q8_0.gguf".to_string(),
-            origin_policy: "open_weight_apache2".to_string(),
-            ctx_size: 8192,
-            cache_type_k: "q8_0".to_string(),
-            cache_type_v: "q8_0".to_string(),
-        },
-    );
-    map.insert(
-        "ollama-rtx3080".to_string(),
-        ModelProfile {
-            profile_id: "ollama-rtx3080".to_string(),
-            runtime: ModelRuntime::Ollama,
-            reasoning_model: "qwen3.5:9b".to_string(),
-            fim_model: "qwen3.5:4b".to_string(),
-            embedding_model: "qwen3-embedding:0.6b".to_string(),
-            origin_policy: "open_weight_apache2".to_string(),
-            ctx_size: 16384,
-            cache_type_k: "q8_0".to_string(),
-            cache_type_v: "q8_0".to_string(),
-        },
-    );
-    map.insert(
-        "ollama-cpu".to_string(),
-        ModelProfile {
-            profile_id: "ollama-cpu".to_string(),
-            runtime: ModelRuntime::Ollama,
-            reasoning_model: "qwen3.5:4b".to_string(),
-            fim_model: "qwen3.5:4b".to_string(),
-            embedding_model: "qwen3-embedding:0.6b".to_string(),
-            origin_policy: "open_weight_apache2".to_string(),
-            ctx_size: 8192,
-            cache_type_k: "q8_0".to_string(),
-            cache_type_v: "q8_0".to_string(),
-        },
-    );
-    // Preserved enterprise vLLM profiles from ADR-02
-    map.insert(
-        "efficiency".to_string(),
-        ModelProfile {
-            profile_id: "efficiency".to_string(),
-            runtime: ModelRuntime::Vllm,
-            reasoning_model: "Qwen/Qwen3.6-35B-A3B".to_string(),
-            fim_model: "Qwen/Qwen3-Coder-30B-A3B-Instruct".to_string(),
-            embedding_model: "Qwen/Qwen3-Embedding-0.6B".to_string(),
-            origin_policy: "open_weight_apache2".to_string(),
-            ctx_size: 65536,
-            cache_type_k: "fp8".to_string(),
-            cache_type_v: "fp8".to_string(),
-        },
-    );
-    map.insert(
-        "nonchinese".to_string(),
-        ModelProfile {
-            profile_id: "nonchinese".to_string(),
-            runtime: ModelRuntime::Vllm,
-            reasoning_model: "mistralai/Devstral-Small-2-24B-Instruct-2512".to_string(),
-            fim_model: "mistralai/Devstral-Small-2-24B-Instruct-2512".to_string(),
-            embedding_model: "nomic-ai/nomic-embed-code".to_string(),
-            origin_policy: "non_chinese_apache2".to_string(),
-            ctx_size: 65536,
-            cache_type_k: "fp8".to_string(),
-            cache_type_v: "fp8".to_string(),
-        },
-    );
-    map
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -488,117 +385,4 @@ pub struct AdrRecord {
 pub struct ChatMessage {
     pub role: String,
     pub content: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct GatewayConfig {
-    pub env: String,
-    pub airgap_mode: bool,
-    pub model_profile: String,
-    pub inference_url: String,
-    pub embedding_url: String,
-    pub api_key_file: Option<PathBuf>,
-    pub sqlite_path: Option<PathBuf>,
-    pub workspace_root: PathBuf,
-    pub agents_dir: PathBuf,
-    pub rules_dir: PathBuf,
-    pub pipe_name: String,
-    pub session_token: Option<String>,
-    pub default_repo_acls: BTreeMap<String, Vec<String>>,
-    pub local_default_user: String,
-    pub local_default_role: Role,
-}
-
-impl Default for GatewayConfig {
-    fn default() -> Self {
-        let mut acls = BTreeMap::new();
-        acls.insert(
-            "payments-core".to_string(),
-            vec!["eng-payments".to_string(), "appsec".to_string(), "platform".to_string()],
-        );
-        acls.insert(
-            "patient-portal".to_string(),
-            vec!["eng-health".to_string(), "appsec".to_string(), "platform".to_string()],
-        );
-        Self {
-            env: "local".to_string(),
-            airgap_mode: true,
-            model_profile: "local-rtx3080".to_string(),
-            inference_url: "http://127.0.0.1:8081/v1".to_string(),
-            embedding_url: "http://127.0.0.1:8082/v1".to_string(),
-            api_key_file: None,
-            sqlite_path: None,
-            workspace_root: PathBuf::from("."),
-            agents_dir: PathBuf::from("./agents"),
-            rules_dir: PathBuf::from("./rules"),
-            pipe_name: "secpie-local".to_string(),
-            session_token: None,
-            default_repo_acls: acls,
-            local_default_user: "local-dev".to_string(),
-            local_default_role: Role::Admin,
-        }
-    }
-}
-
-impl GatewayConfig {
-    pub fn from_env() -> Self {
-        let mut cfg = Self::default();
-        if let Ok(v) = std::env::var("SECPIE_ENV") {
-            cfg.env = v.trim().to_ascii_lowercase();
-        }
-        if let Ok(v) = std::env::var("SECPIE_AIRGAP_MODE") {
-            cfg.airgap_mode = !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "false" | "no");
-        }
-        if let Ok(v) = std::env::var("SECPIE_MODEL_PROFILE") {
-            cfg.model_profile = v.trim().to_string();
-        }
-        if let Ok(v) = std::env::var("SECPIE_INFERENCE_URL") {
-            cfg.inference_url = v.trim().to_string();
-        }
-        if let Ok(v) = std::env::var("SECPIE_EMBEDDING_URL") {
-            cfg.embedding_url = v.trim().to_string();
-        }
-        if let Ok(v) = std::env::var("SECPIE_API_KEY_FILE") {
-            if !v.trim().is_empty() {
-                cfg.api_key_file = Some(PathBuf::from(v.trim()));
-            }
-        }
-        if let Ok(v) = std::env::var("SECPIE_SQLITE_PATH") {
-            if !v.trim().is_empty() {
-                cfg.sqlite_path = Some(PathBuf::from(v.trim()));
-            }
-        }
-        if let Ok(v) = std::env::var("SECPIE_WORKSPACE_ROOT") {
-            if !v.trim().is_empty() {
-                cfg.workspace_root = PathBuf::from(v.trim());
-            }
-        }
-        if let Ok(v) = std::env::var("SECPIE_AGENTS_DIR") {
-            if !v.trim().is_empty() {
-                cfg.agents_dir = PathBuf::from(v.trim());
-            }
-        }
-        if let Ok(v) = std::env::var("SECPIE_RULES_DIR") {
-            if !v.trim().is_empty() {
-                cfg.rules_dir = PathBuf::from(v.trim());
-            }
-        }
-        if let Ok(v) = std::env::var("SECPIE_PIPE_NAME") {
-            if !v.trim().is_empty() {
-                cfg.pipe_name = v.trim().to_string();
-            }
-        }
-        if let Ok(v) = std::env::var("SECPIE_SESSION_TOKEN") {
-            if !v.trim().is_empty() {
-                cfg.session_token = Some(v.trim().to_string());
-            }
-        }
-        cfg
-    }
-
-    pub fn active_profile(&self) -> Result<ModelProfile> {
-        model_profiles()
-            .remove(&self.model_profile)
-            .ok_or_else(|| SecPieError::InvalidInput(format!("Unknown model profile '{}'", self.model_profile)))
-    }
 }

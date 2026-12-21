@@ -18,5 +18,21 @@ export default defineConfig({
     sourcemap: false,
     outDir: "dist",
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          "cm-core": [
+            "@codemirror/view",
+            "@codemirror/state",
+            "@codemirror/commands",
+            "@codemirror/language",
+            "@codemirror/lint",
+            "@codemirror/search",
+            "@codemirror/autocomplete",
+            "@lezer/highlight",
+          ],
+        },
+      },
+    },
   },
 });

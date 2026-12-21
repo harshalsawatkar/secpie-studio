@@ -1,8 +1,10 @@
 {
   "identifier": "default",
-  "description": "Minimal default permissions for SecPie Studio. Arbitrary shell execution is intentionally disallowed.",
-  "windows": ["main"],
+  "description": "Minimal default permissions for SecPie Studio. Arbitrary shell execution, raw JS dialog, and raw JS window-spawn are intentionally disallowed.",
+  "windows": ["main", "ws-*"],
   "permissions": [
-    "core:default"
+    "core:default",
+    "core:window:default",
+    "core:event:default"
   ]
 }

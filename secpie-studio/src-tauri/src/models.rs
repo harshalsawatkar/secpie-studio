@@ -1,4 +1,4 @@
-use secpie_types::{AuditEvent, ModelProfile, ProvenanceTag};
+use secpie_types::{AuditEvent, ModelProfile, ProvenanceTag, ScanReport};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -19,6 +19,9 @@ pub struct HardwareReport {
     pub gpu_name: Option<String>,
     pub vram_total_gb: f64,
     pub vram_used_gb: f64,
+    pub gpu_utilization_pct: Option<f64>,
+    pub gpu_temperature_c: Option<f64>,
+    pub gpu_source: String,
     pub recommended_profile: String,
     pub tools: Vec<ToolStatus>,
     pub secpie_exe_ready: bool,
@@ -123,6 +126,13 @@ pub struct LaunchZedResult {
     pub message: String,
     pub executable: String,
     pub workspace_path: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TimedScanReport {
+    pub report: ScanReport,
+    pub duration_ms: u64,
 }
 
 #[derive(Debug, Clone, Serialize)]

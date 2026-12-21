@@ -106,8 +106,13 @@ export function Dashboard({ profile, workspaceRoot, onHardwareDetected }: Dashbo
       else errors.push(`agents: ${toErrorMessage(ag.reason)}`);
       if (fi.status === "fulfilled") setFindings(fi.value);
       else errors.push(`findings: ${toErrorMessage(fi.reason)}`);
-      if (ev.status === "fulfilled") setEvals(ev.value);
-      else errors.push(`evals: ${toErrorMessage(ev.reason)}`);
+      if (ev.status === "fulfilled") {
+        if (ev.value.kind === "ready") {
+          setEvals(ev.value.scorecard);
+        }
+      } else {
+        errors.push(`evals: ${toErrorMessage(ev.reason)}`);
+      }
       if (mem.status === "fulfilled") setMemories(mem.value);
       else errors.push(`memory: ${toErrorMessage(mem.reason)}`);
       if (fx.status === "fulfilled") setAttempts(fx.value);

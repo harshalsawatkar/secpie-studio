@@ -10,20 +10,45 @@ import {
   PREVIEW_MODELS,
   PREVIEW_SCAN_REPORT,
 } from "./previewData";
+import {
+  PREVIEW_DEMO_ROOT,
+  PREVIEW_FILES,
+  PREVIEW_OLLAMA_STATUS,
+  PREVIEW_PLUGIN_STATUS,
+  PREVIEW_PLUGIN_TEST,
+  PREVIEW_STUDIO_STATE,
+  PREVIEW_TREE,
+  PREVIEW_WINDOWS,
+} from "./previewWorkspace";
 import type {
   AgentDescriptor,
+  AntigravityPluginInstallResult,
+  AntigravityPluginStatus,
+  AntigravityPluginTestResult,
   AppMeta,
   AuditAndProvenance,
   EvalScorecard,
+  EvalScorecardResult,
+  FactoryModelSlots,
   Finding,
   FixAttempt,
   HardwareProfileId,
   HardwareReport,
+  LaunchZedResult,
   MemoryEntry,
   MemoryKind,
   ModelVerificationItem,
-  ScanReport,
+  OllamaStatus,
+  PullOllamaResult,
+  SaveModelSlotsResult,
+  StudioPrefsPayload,
+  StudioState,
+  TimedScanReport,
   WizardConfigResult,
+  WorkspaceFileContent,
+  WorkspaceSession,
+  WorkspaceTree,
+  WriteFileResult,
   ZedWireResult,
 } from "./types";
 
@@ -34,6 +59,9 @@ interface RustSubcommandResult {
   message: string;
   data: unknown;
 }
+
+let previewStudioMemory: StudioState = { ...PREVIEW_STUDIO_STATE };
+const previewFileStore: Record<string, WorkspaceFileContent> = { ...PREVIEW_FILES };
 
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -74,11 +102,14 @@ async function callTauri<T>(
 
 export function getAppMeta(): Promise<AppMeta> {
   return callTauri<AppMeta>("get_app_meta", undefined, () => ({
-    version: "0.2.3",
+    version: "0.3.0",
     airgapMode: true,
+    airgapUrlsValid: true,
     zeroEgressVerified: true,
     defaultProfile: "rtx3080",
-    runtimeMode: isTauriRuntime() ? "tauri" : "preview",
+    runtimeMode: "preview",
+    envConfigured: previewStudioMemory.setupCompleted,
+    secpieExeReady: true,
   }));
 }
 
@@ -96,7 +127,7 @@ export function saveWizardConfig(
     { profile, workspaceRoot, highContext },
     () => ({
       profile,
-      workspaceRoot: workspaceRoot || "h:\\SGH\\SecPie",
+      workspaceRoot: workspaceRoot || PREVIEW_DEMO_ROOT,
       highContext,
       envFilePath: "secpie-core/.env.local",
       apiKeyReady: true,
@@ -122,23 +153,21 @@ export function wireZedConfig(): Promise<ZedWireResult> {
   }));
 }
 
-export function launchZed(workspacePath: string): Promise<{ launched: boolean; message: string }> {
-  return callTauri<{ launched: boolean; message: string }>(
-    "launch_zed",
-    { workspacePath },
-    () => ({
-      launched: false,
-      message: "Preview mode: run inside SecPie Studio desktop shell to launch stock Zed.",
-    }),
-  );
+export function launchZed(workspacePath: string): Promise<LaunchZedResult> {
+  return callTauri<LaunchZedResult>("launch_zed", { workspacePath }, () => ({
+    launched: false,
+    message: "Zed executable ('zed') was not found in PATH. Install with: winget install ZedIndustries.Zed",
+  }));
 }
 
-export function runSmokeScan(workspaceRoot: string): Promise<ScanReport> {
-  return callTauri<ScanReport>(
-    "run_smoke_scan",
-    { workspaceRoot },
-    () => ({ ...PREVIEW_SCAN_REPORT, repo_id: workspaceRoot || PREVIEW_SCAN_REPORT.repo_id }),
-  );
+export function runSmokeScan(workspaceRoot: string): Promise<TimedScanReport> {
+  return callTauri<TimedScanReport>("run_smoke_scan", { workspaceRoot }, () => ({
+    report: {
+      ...PREVIEW_SCAN_REPORT,
+      repo_id: workspaceRoot || PREVIEW_SCAN_REPORT.repo_id,
+    },
+    durationMs: 38,
+  }));
 }
 
 export function listFindings(): Promise<Finding[]> {
@@ -149,18 +178,28 @@ export function listAgents(): Promise<AgentDescriptor[]> {
   return Promise.resolve(AGENT_CATALOG);
 }
 
-export async function getEvalScorecard(): Promise<EvalScorecard> {
+export async function getEvalScorecard(): Promise<EvalScorecardResult> {
   if (!isTauriRuntime()) {
-    return PREVIEW_EVALS;
+    return { kind: "ready", scorecard: PREVIEW_EVALS };
   }
   const res = await invoke<RustSubcommandResult>("run_eval_scorecard");
   if (res.status === "ok" && res.data && typeof res.data === "object") {
     const candidate = res.data as Partial<EvalScorecard>;
     if (Array.isArray(candidate.pillars) && typeof candidate.overallScore === "number") {
-      return { ...PREVIEW_EVALS, ...candidate };
+      return { kind: "ready", scorecard: { ...PREVIEW_EVALS, ...candidate } };
     }
   }
-  throw new Error(res.message || `Eval scorecard unavailable (${res.status})`);
+  if (res.status === "eval_fixtures_missing") {
+    return { kind: "fixtures_missing", status: res.status, message: res.message };
+  }
+  if (res.status === "secpie_exe_not_built") {
+    return { kind: "binary_missing", status: res.status, message: res.message };
+  }
+  return {
+    kind: "error",
+    status: res.status,
+    message: res.message || `Eval scorecard unavailable (${res.status})`,
+  };
 }
 
 export async function listMemory(): Promise<MemoryEntry[]> {
@@ -177,9 +216,224 @@ export function listFixAttempts(): Promise<FixAttempt[]> {
 }
 
 export function listAuditAndProvenance(): Promise<AuditAndProvenance> {
-  return callTauri<AuditAndProvenance>(
-    "list_audit_and_provenance",
-    undefined,
-    () => PREVIEW_AUDIT,
+  return callTauri<AuditAndProvenance>("list_audit_and_provenance", undefined, () => PREVIEW_AUDIT);
+}
+
+export function pickWorkspaceFolder(): Promise<string | null> {
+  return callTauri<string | null>("pick_workspace_folder", undefined, () => PREVIEW_DEMO_ROOT);
+}
+
+export function openDemoWorkspace(): Promise<string> {
+  return callTauri<string>("open_demo_workspace", undefined, () => PREVIEW_DEMO_ROOT);
+}
+
+export function listWorkspaceTree(
+  workspaceRoot?: string,
+  maxDepth = 8,
+  maxEntries = 3000,
+): Promise<WorkspaceTree> {
+  return callTauri<WorkspaceTree>(
+    "list_workspace_tree",
+    { workspaceRoot, maxDepth, maxEntries },
+    () => ({ ...PREVIEW_TREE, root: workspaceRoot || PREVIEW_DEMO_ROOT }),
   );
+}
+
+export function readWorkspaceFile(
+  relPath: string,
+  workspaceRoot?: string,
+): Promise<WorkspaceFileContent> {
+  return callTauri<WorkspaceFileContent>(
+    "read_workspace_file",
+    { workspaceRoot, relPath },
+    () => {
+      const hit = previewFileStore[relPath];
+      if (!hit) {
+        throw new Error(`Preview file not found: ${relPath}`);
+      }
+      return hit;
+    },
+  );
+}
+
+export function writeWorkspaceFile(
+  relPath: string,
+  content: string,
+  workspaceRoot?: string,
+  expectedSha256?: string,
+): Promise<WriteFileResult> {
+  return callTauri<WriteFileResult>(
+    "write_workspace_file",
+    { workspaceRoot, relPath, content, expectedSha256 },
+    () => {
+      const existing = previewFileStore[relPath];
+      previewFileStore[relPath] = {
+        relPath,
+        content,
+        sha256: `preview-${content.length}`,
+        language: existing?.language ?? "text",
+        sizeBytes: content.length,
+      };
+      return {
+        sha256: `preview-${content.length}`,
+        bytesWritten: content.length,
+        scanReport: PREVIEW_SCAN_REPORT,
+        scanDurationMs: 29,
+      };
+    },
+  );
+}
+
+export function scanSingleFile(
+  relPath: string,
+  contentOverride?: string,
+  workspaceRoot?: string,
+): Promise<TimedScanReport> {
+  return callTauri<TimedScanReport>(
+    "scan_single_file",
+    { workspaceRoot, relPath, contentOverride },
+    () => ({
+      report: {
+        ...PREVIEW_SCAN_REPORT,
+        scanned_files: 1,
+        findings: PREVIEW_FINDINGS.filter((f) => f.file_path === relPath || relPath.endsWith(".rs")),
+      },
+      durationMs: 14,
+    }),
+  );
+}
+
+export async function getStudioState(): Promise<StudioState> {
+  const raw = await callTauri<StudioPrefsPayload>(
+    "get_studio_state",
+    undefined,
+    () => previewStudioMemory,
+  );
+  const selectedProfile: HardwareProfileId =
+    raw.selectedProfile === "laptop-cpu" ? "laptop-cpu" : "rtx3080";
+  return {
+    ...PREVIEW_STUDIO_STATE,
+    setupCompleted: Boolean(raw.setupCompleted),
+    lastWorkspaceRoot: raw.lastWorkspaceRoot ?? null,
+    recentWorkspaces: Array.isArray(raw.recentWorkspaces) ? raw.recentWorkspaces : [],
+    openTabs: Array.isArray(raw.openTabs) ? raw.openTabs : [],
+    activeTab: raw.activeTab ?? null,
+    selectedProfile,
+    profileSource: raw.selectedProfile ? "manual" : "auto",
+    highContext: Boolean(raw.highContext),
+    modelSlots: raw.modelSlots ?? PREVIEW_STUDIO_STATE.modelSlots,
+  };
+}
+
+export async function saveStudioState(state: StudioState): Promise<StudioState> {
+  const prefs: StudioPrefsPayload = {
+    setupCompleted: state.setupCompleted,
+    lastWorkspaceRoot: state.lastWorkspaceRoot,
+    recentWorkspaces: state.recentWorkspaces,
+    selectedProfile: state.profileSource === "manual" ? state.selectedProfile : null,
+    highContext: state.highContext,
+    openTabs: state.openTabs,
+    activeTab: state.activeTab,
+    modelSlots: state.modelSlots ?? null,
+  };
+  await callTauri<StudioPrefsPayload>("save_studio_state", { prefs }, () => {
+    previewStudioMemory = { ...state };
+    return prefs;
+  });
+  return state;
+}
+
+export function openWorkspaceWindow(workspaceRoot: string): Promise<WorkspaceSession> {
+  return callTauri<WorkspaceSession>("open_workspace_window", { workspaceRoot }, () => ({
+    windowLabel: "ws-preview1",
+    workspaceRoot,
+    repoId: workspaceRoot.split(/[\\/]/).pop() || "workspace",
+    gitRoot: workspaceRoot,
+    currentBranch: "main",
+    openedAt: new Date().toISOString(),
+  }));
+}
+
+export function pickAndOpenWorkspaceWindow(): Promise<WorkspaceSession | null> {
+  return callTauri<WorkspaceSession | null>(
+    "pick_and_open_workspace_window",
+    undefined,
+    () => PREVIEW_WINDOWS[0] ?? null,
+  );
+}
+
+export function listOpenWindows(): Promise<WorkspaceSession[]> {
+  return callTauri<WorkspaceSession[]>("list_open_windows", undefined, () => PREVIEW_WINDOWS);
+}
+
+export function getWindowSession(): Promise<WorkspaceSession | null> {
+  return callTauri<WorkspaceSession | null>(
+    "get_window_session",
+    undefined,
+    () => PREVIEW_WINDOWS[0] ?? null,
+  );
+}
+
+export function getAntigravityPluginStatus(): Promise<AntigravityPluginStatus> {
+  return callTauri<AntigravityPluginStatus>(
+    "get_antigravity_plugin_status",
+    undefined,
+    () => PREVIEW_PLUGIN_STATUS,
+  );
+}
+
+export function installAntigravityPlugin(
+  workspaceRoot?: string,
+): Promise<AntigravityPluginInstallResult> {
+  return callTauri<AntigravityPluginInstallResult>(
+    "install_antigravity_plugin",
+    { workspaceRoot },
+    () => ({
+      installed: true,
+      pluginDir: "%USERPROFILE%\\.gemini\\config\\plugins\\secpie",
+      mcpConfigPath: "%USERPROFILE%\\.gemini\\config\\plugins\\secpie\\mcp_config.json",
+      commandPath: "%LOCALAPPDATA%\\SecPie Studio\\resources\\secpie-core\\secpie.exe",
+      message: "Installed & wired Antigravity plugin.",
+    }),
+  );
+}
+
+export function testAntigravityPlugin(): Promise<AntigravityPluginTestResult> {
+  return callTauri<AntigravityPluginTestResult>(
+    "test_antigravity_plugin",
+    undefined,
+    () => PREVIEW_PLUGIN_TEST,
+  );
+}
+
+export function getOllamaStatus(baseUrl?: string): Promise<OllamaStatus> {
+  return callTauri<OllamaStatus>("get_ollama_status", { baseUrl }, () => ({
+    ...PREVIEW_OLLAMA_STATUS,
+    baseUrl: baseUrl || PREVIEW_OLLAMA_STATUS.baseUrl,
+  }));
+}
+
+export function pullOllamaModel(baseUrl: string, modelTag: string): Promise<PullOllamaResult> {
+  return callTauri<PullOllamaResult>(
+    "pull_ollama_model",
+    { baseUrl, modelTag },
+    () => ({ ok: true, modelTag, status: `Pulled ${modelTag} locally.` }),
+  );
+}
+
+export function unloadOllamaModel(baseUrl: string, modelTag: string): Promise<void> {
+  return callTauri<void>("unload_ollama_model", { baseUrl, modelTag }, () => undefined);
+}
+
+export async function saveModelSlots(slots: FactoryModelSlots): Promise<SaveModelSlotsResult> {
+  return callTauri<SaveModelSlotsResult>("save_model_slots", { slots }, () => {
+    previewStudioMemory = { ...previewStudioMemory, modelSlots: slots };
+    return {
+      slots,
+      swapPolicy: slots.swapPolicy,
+      approverSeparation:
+        slots.approverModel === slots.codingModel ? "prompt_only" : "distinct_model",
+      envFilePath: "secpie-core/.env.local",
+    };
+  });
 }

@@ -1,18 +1,12 @@
-use rand::rngs::OsRng;
-use rand::RngCore;
-use secpie_sandbox::{run_sandboxed_command, SandboxLimits};
+use secpie_sandbox::canonical_jail;
 use secpie_scrub::scrub_text;
-use serde_json::Value;
-use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-use std::fs::{self, File, OpenOptions};
-use std::io::{Read, Write};
+use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
-use uuid::Uuid;
 
 pub const DEFAULT_INFERENCE_URL: &str = "http://127.0.0.1:8081/v1";
 pub const DEFAULT_EMBEDDING_URL: &str = "http://127.0.0.1:8082/v1";
+pub const DEFAULT_OLLAMA_URL: &str = "http://127.0.0.1:11434";
 pub const TEMPLATE_REPO_WIN: &str = r"H:\SGH\SecPie";
 pub const TEMPLATE_REPO_POSIX: &str = "H:/SGH/SecPie";
 
@@ -48,8 +42,7 @@ pub fn find_repo_root() -> PathBuf {
         if let Ok(raw) = std::env::var(key) {
             let trimmed = raw.trim();
             if !trimmed.is_empty() {
-                let candidate = PathBuf::from(trimmed);
-                if let Some(found) = walk_up_for_core(&candidate) {
+                if let Some(found) = walk_up_for_core(&PathBuf::from(trimmed)) {
                     return found;
                 }
             }
@@ -81,6 +74,79 @@ pub fn core_dir(repo_root: &Path) -> PathBuf {
     direct
 }
 
+pub fn is_bundled_core(repo_root: &Path) -> bool {
+    !has_core_markers(&repo_root.join("secpie-core"))
+        && has_core_markers(&repo_root.join("resources").join("secpie-core"))
+}
+
+pub fn studio_app_data_dir() -> PathBuf {
+    if cfg!(windows) {
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            return PathBuf::from(local).join("SecPieStudio");
+        }
+        if let Some(profile) = std::env::var_os("USERPROFILE") {
+            return PathBuf::from(profile)
+                .join("AppData")
+                .join("Local")
+                .join("SecPieStudio");
+        }
+    } else if let Some(xdg) = std::env::var_os("XDG_DATA_HOME") {
+        return PathBuf::from(xdg).join("SecPieStudio");
+    } else if let Some(home) = std::env::var_os("HOME") {
+        return PathBuf::from(home)
+            .join(".local")
+            .join("share")
+            .join("SecPieStudio");
+    }
+    find_repo_root().join(".secpie-studio-data")
+}
+
+/// Returns `%LOCALAPPDATA%\SecPieStudio` when running from bundled `resources/secpie-core`,
+/// or `secpie-core/` in a source clone so NSIS upgrades never wipe mutable configs/keys.
+pub fn mutable_data_dir(repo_root: &Path) -> PathBuf {
+    if is_bundled_core(repo_root) {
+        studio_app_data_dir()
+    } else {
+        core_dir(repo_root)
+    }
+}
+
+pub fn secpie_exe_path(core: &Path) -> PathBuf {
+    let bin = if cfg!(windows) { "secpie.exe" } else { "secpie" };
+    let bundled = core.join(bin);
+    if bundled.is_file() {
+        return bundled;
+    }
+    core.join("target").join("release").join(bin)
+}
+
+pub fn resolve_target_dir(
+    repo_root: &Path,
+    env_map: &BTreeMap<String, String>,
+    raw: &str,
+) -> Result<PathBuf, String> {
+    let core = core_dir(repo_root);
+    let configured_root =
+        resolve_configured_path(&core, env_map, "SECPIE_WORKSPACE_ROOT", repo_root.to_path_buf());
+    let candidate = if raw.trim().is_empty() {
+        configured_root.clone()
+    } else {
+        PathBuf::from(validate_clean_path_str(raw)?)
+    };
+    let jailed = canonical_jail(&configured_root, &candidate)
+        .or_else(|_| canonical_jail(repo_root, &candidate))
+        .map_err(|e| {
+            format!(
+                "Workspace path rejected by sandbox jail ({e}). Choose a folder inside '{}'.",
+                strip_windows_verbatim(&configured_root)
+            )
+        })?;
+    if !jailed.is_dir() {
+        return Err(format!("Path is not an existing directory: {}", jailed.display()));
+    }
+    Ok(jailed)
+}
+
 pub fn load_env_map(env_path: &Path) -> BTreeMap<String, String> {
     let mut map = BTreeMap::new();
     let Ok(content) = fs::read_to_string(env_path) else {
@@ -102,8 +168,22 @@ pub fn load_env_map(env_path: &Path) -> BTreeMap<String, String> {
     map
 }
 
+pub fn load_active_env_map(repo_root: &Path) -> (PathBuf, BTreeMap<String, String>) {
+    let mutable = mutable_data_dir(repo_root).join(".env.local");
+    if mutable.is_file() {
+        let map = load_env_map(&mutable);
+        return (mutable, map);
+    }
+    let core_env = core_dir(repo_root).join(".env.local");
+    if core_env.is_file() {
+        let map = load_env_map(&core_env);
+        return (core_env, map);
+    }
+    (mutable, BTreeMap::new())
+}
+
 pub fn resolve_configured_path(
-    core: &Path,
+    base: &Path,
     env_map: &BTreeMap<String, String>,
     key: &str,
     default_rel: PathBuf,
@@ -119,7 +199,7 @@ pub fn resolve_configured_path(
     if path.is_absolute() {
         path
     } else {
-        core.join(path)
+        base.join(path)
     }
 }
 
@@ -144,18 +224,27 @@ pub fn find_zed_binary() -> Option<PathBuf> {
         return Some(found);
     }
     if cfg!(windows) {
-        if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA") {
-            let candidate = PathBuf::from(local_app_data)
-                .join("Programs")
-                .join("Zed")
-                .join("Zed.exe");
+        let mut candidates = Vec::new();
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            let base = PathBuf::from(local);
+            candidates.push(base.join("Programs").join("Zed").join("Zed.exe"));
+            candidates.push(base.join("Programs").join("Zed").join("bin").join("zed.exe"));
+            candidates.push(base.join("Zed").join("Zed.exe"));
+            candidates.push(base.join("Microsoft").join("WinGet").join("Links").join("zed.exe"));
+        }
+        if let Some(profile) = std::env::var_os("USERPROFILE") {
+            candidates.push(
+                PathBuf::from(profile)
+                    .join("scoop")
+                    .join("shims")
+                    .join("zed.exe"),
+            );
+        }
+        candidates.push(PathBuf::from(r"C:\Program Files\Zed\Zed.exe"));
+        for candidate in candidates {
             if candidate.is_file() {
                 return Some(candidate);
             }
-        }
-        let sys_candidate = PathBuf::from(r"C:\Program Files\Zed\Zed.exe");
-        if sys_candidate.is_file() {
-            return Some(sys_candidate);
         }
     }
     None
@@ -165,8 +254,10 @@ pub fn validate_profile_id(profile: &str) -> Result<(&'static str, &'static str)
     match profile.trim().to_ascii_lowercase().as_str() {
         "rtx3080" | "local-rtx3080" => Ok(("rtx3080", "local-rtx3080")),
         "laptop-cpu" | "local-cpu" => Ok(("laptop-cpu", "local-cpu")),
+        "ollama-rtx3080" => Ok(("rtx3080", "ollama-rtx3080")),
+        "ollama-cpu" => Ok(("laptop-cpu", "ollama-cpu")),
         other => Err(format!(
-            "Unsupported profile '{other}'. Expected 'rtx3080' or 'laptop-cpu'."
+            "Unsupported profile '{other}'. Expected 'rtx3080', 'laptop-cpu', 'ollama-rtx3080', or 'ollama-cpu'."
         )),
     }
 }
@@ -205,189 +296,6 @@ pub fn to_forward_slashes(path: &Path) -> String {
     strip_windows_verbatim(path).replace('\\', "/")
 }
 
-pub fn sha256_file(path: &Path) -> Result<String, String> {
-    let mut file = File::open(path).map_err(|e| format!("Failed to open '{}': {e}", path.display()))?;
-    let mut hasher = Sha256::new();
-    let mut buf = [0u8; 64 * 1024];
-    loop {
-        let n = file
-            .read(&mut buf)
-            .map_err(|e| format!("Failed reading '{}': {e}", path.display()))?;
-        if n == 0 {
-            break;
-        }
-        hasher.update(&buf[..n]);
-    }
-    Ok(hex::encode(hasher.finalize()))
-}
-
-pub fn atomic_write_text(dest: &Path, content: &str) -> Result<(), String> {
-    let parent = dest
-        .parent()
-        .ok_or_else(|| format!("Destination has no parent directory: {}", dest.display()))?;
-    fs::create_dir_all(parent)
-        .map_err(|e| format!("Failed to create directory '{}': {e}", parent.display()))?;
-    let tmp_name = format!(".secpie-tmp-{}.tmp", Uuid::new_v4().simple());
-    let tmp_path = parent.join(tmp_name);
-    let write_res = (|| -> Result<(), String> {
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&tmp_path)
-            .map_err(|e| format!("Failed to create temp file '{}': {e}", tmp_path.display()))?;
-        file.write_all(content.as_bytes())
-            .map_err(|e| format!("Failed to write temp file '{}': {e}", tmp_path.display()))?;
-        file.sync_all()
-            .map_err(|e| format!("Failed to sync temp file '{}': {e}", tmp_path.display()))?;
-        drop(file);
-        fs::rename(&tmp_path, dest)
-            .map_err(|e| format!("Failed to replace '{}': {e}", dest.display()))
-    })();
-    if write_res.is_err() {
-        let _ = fs::remove_file(&tmp_path);
-    }
-    write_res
-}
-
-pub fn validate_safe_username(user: &str) -> bool {
-    if user.is_empty() || user.len() > 128 {
-        return false;
-    }
-    if user.trim() != user {
-        return false;
-    }
-    user.chars()
-        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '\\' | ' '))
-}
-
-pub fn sandbox_limits_with_env(extra_keys: &[&str], timeout_secs: u64) -> SandboxLimits {
-    let mut limits = SandboxLimits::default();
-    limits.timeout = Duration::from_secs(timeout_secs);
-    for key in extra_keys {
-        limits.allowed_env_keys.push((*key).to_string());
-    }
-    limits
-}
-
-/// Generates a 32-byte CSPRNG hex API key if absent. Returns `(created, acl_restricted)`.
-pub fn ensure_api_key_file(key_path: &Path) -> Result<(bool, bool), String> {
-    if key_path.exists() {
-        return Ok((false, false));
-    }
-    let parent = key_path
-        .parent()
-        .ok_or_else(|| format!("API key path has no parent: {}", key_path.display()))?;
-    fs::create_dir_all(parent)
-        .map_err(|e| format!("Failed to create data directory '{}': {e}", parent.display()))?;
-
-    let mut bytes = [0u8; 32];
-    OsRng.fill_bytes(&mut bytes);
-    let token = hex::encode(bytes);
-
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(key_path)
-        .map_err(|e| format!("Failed to create API key file '{}': {e}", key_path.display()))?;
-    file.write_all(token.as_bytes())
-        .map_err(|e| format!("Failed to write API key file '{}': {e}", key_path.display()))?;
-    file.sync_all()
-        .map_err(|e| format!("Failed to sync API key file '{}': {e}", key_path.display()))?;
-    drop(file);
-
-    let acl_restricted = tighten_key_acl_windows(key_path, parent);
-    Ok((true, acl_restricted))
-}
-
-fn tighten_key_acl_windows(key_path: &Path, cwd: &Path) -> bool {
-    if !cfg!(windows) {
-        return false;
-    }
-    let Some(icacls) = find_binary_in_path("icacls") else {
-        return false;
-    };
-    let Ok(user) = std::env::var("USERNAME") else {
-        return false;
-    };
-    if !validate_safe_username(&user) {
-        return false;
-    }
-    let args = vec![
-        key_path.to_string_lossy().into_owned(),
-        "/inheritance:r".to_string(),
-        "/grant:r".to_string(),
-        format!("{user}:(R,W)"),
-    ];
-    let limits = sandbox_limits_with_env(&[], 10);
-    run_sandboxed_command(&icacls.to_string_lossy(), &args, cwd, &limits)
-        .is_ok_and(|out| out.exit_code == 0)
-}
-
-pub fn parse_nvidia_smi_line(stdout: &str) -> (Option<String>, Option<u64>, Option<u64>) {
-    let Some(line) = stdout.lines().map(str::trim).find(|l| !l.is_empty()) else {
-        return (None, None, None);
-    };
-    let mut parts = line.splitn(3, ',');
-    let name = parts
-        .next()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(ToString::to_string);
-    let total_mb = parts
-        .next()
-        .and_then(|s| s.trim().parse::<u64>().ok());
-    let used_mb = parts
-        .next()
-        .and_then(|s| s.trim().parse::<u64>().ok());
-    (name, total_mb, used_mb)
-}
-
-pub fn merge_json_values(base: &mut Value, patch: &Value) {
-    match (base, patch) {
-        (Value::Object(base_map), Value::Object(patch_map)) => {
-            for (key, patch_val) in patch_map {
-                match base_map.get_mut(key) {
-                    Some(existing) if existing.is_object() && patch_val.is_object() => {
-                        merge_json_values(existing, patch_val);
-                    }
-                    _ => {
-                        base_map.insert(key.clone(), patch_val.clone());
-                    }
-                }
-            }
-        }
-        (dest, src) => {
-            *dest = src.clone();
-        }
-    }
-}
-
-pub fn rewrite_repo_root_paths(val: &mut Value, repo_root: &Path) {
-    let win_root = strip_windows_verbatim(repo_root);
-    let posix_root = win_root.replace('\\', "/");
-    match val {
-        Value::String(s) => {
-            if s.contains(TEMPLATE_REPO_WIN) {
-                *s = s.replace(TEMPLATE_REPO_WIN, &win_root);
-            }
-            if s.contains(TEMPLATE_REPO_POSIX) {
-                *s = s.replace(TEMPLATE_REPO_POSIX, &posix_root);
-            }
-        }
-        Value::Array(items) => {
-            for item in items {
-                rewrite_repo_root_paths(item, repo_root);
-            }
-        }
-        Value::Object(map) => {
-            for item in map.values_mut() {
-                rewrite_repo_root_paths(item, repo_root);
-            }
-        }
-        _ => {}
-    }
-}
-
 pub fn scrub_opt(opt: Option<String>) -> Option<String> {
     opt.map(|s| scrub_text(&s).text)
 }
@@ -407,22 +315,13 @@ pub fn zed_settings_path() -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
     fn validates_profiles_strictly() {
         assert_eq!(validate_profile_id("rtx3080"), Ok(("rtx3080", "local-rtx3080")));
         assert_eq!(validate_profile_id("LOCAL-CPU"), Ok(("laptop-cpu", "local-cpu")));
+        assert_eq!(validate_profile_id("ollama-rtx3080"), Ok(("rtx3080", "ollama-rtx3080")));
         assert!(validate_profile_id("rtx3080\nSECPIE_AIRGAP_MODE=false").is_err());
-    }
-
-    #[test]
-    fn parses_nvidia_smi_output() {
-        let (name, total, used) = parse_nvidia_smi_line("NVIDIA GeForce RTX 3080, 10240, 1536\n");
-        assert_eq!(name.as_deref(), Some("NVIDIA GeForce RTX 3080"));
-        assert_eq!(total, Some(10240));
-        assert_eq!(used, Some(1536));
-        assert_eq!(parse_nvidia_smi_line(""), (None, None, None));
     }
 
     #[test]
@@ -432,43 +331,5 @@ mod tests {
         assert!(validate_clean_path_str(r"\\evil\share\x").is_err());
         assert!(validate_clean_path_str(r"\\?\UNC\evil\share\x").is_err());
         assert!(validate_clean_path_str("file.txt:stream").is_err());
-    }
-
-    #[test]
-    fn merges_json_recursively_preserving_user_keys() {
-        let mut existing = json!({
-            "theme": "One Dark",
-            "telemetry": { "diagnostics": true, "metrics": true },
-            "context_servers": { "other": { "command": "other" } }
-        });
-        let patch = json!({
-            "telemetry": { "diagnostics": false, "metrics": false },
-            "context_servers": { "secpie-local": { "command": "secpie.exe" } }
-        });
-        merge_json_values(&mut existing, &patch);
-        assert_eq!(existing["theme"], "One Dark");
-        assert_eq!(existing["telemetry"]["diagnostics"], false);
-        assert_eq!(existing["context_servers"]["other"]["command"], "other");
-        assert_eq!(existing["context_servers"]["secpie-local"]["command"], "secpie.exe");
-    }
-
-    #[test]
-    fn hashes_file_with_sha256() -> Result<(), Box<dyn std::error::Error>> {
-        let dir = tempfile::tempdir()?;
-        let path = dir.path().join("sample.bin");
-        fs::write(&path, b"secpie-studio")?;
-        let actual = sha256_file(&path)?;
-        let mut expected_hasher = Sha256::new();
-        expected_hasher.update(b"secpie-studio");
-        assert_eq!(actual, hex::encode(expected_hasher.finalize()));
-        Ok(())
-    }
-
-    #[test]
-    fn validates_safe_windows_usernames() {
-        assert!(validate_safe_username("Harshal"));
-        assert!(validate_safe_username(r"CORP\alice.smith"));
-        assert!(!validate_safe_username("alice;rm -rf /"));
-        assert!(!validate_safe_username(""));
     }
 }
