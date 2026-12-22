@@ -8,6 +8,10 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 let tauriDriver: ChildProcess | null = null;
 let exiting = false;
+const webviewDataDir =
+  process.platform === "win32"
+    ? fs.mkdtempSync(path.join(os.tmpdir(), "secpie-wv2-"))
+    : null;
 
 function resolveAppBinary(): string {
   if (process.env.SECPIE_BINARY_PATH) {
@@ -62,6 +66,13 @@ function stopDriver(): void {
     tauriDriver.kill();
     tauriDriver = null;
   }
+  if (webviewDataDir && fs.existsSync(webviewDataDir)) {
+    try {
+      fs.rmSync(webviewDataDir, { recursive: true, force: true });
+    } catch (err) {
+      process.stderr.write(`[wdio] temp WebView2 cleanup skipped: ${String(err)}\n`);
+    }
+  }
 }
 
 export const config = {
@@ -87,8 +98,15 @@ export const config = {
   },
   onPrepare: async () => {
     const driverCmd = resolveTauriDriverCommand();
+    const env = webviewDataDir
+      ? { ...process.env, WEBVIEW2_USER_DATA_FOLDER: webviewDataDir }
+      : process.env;
     tauriDriver = spawn(driverCmd, ["--port", "4444"], {
       stdio: ["ignore", "pipe", "pipe"],
+      env,
+    });
+    tauriDriver.stderr?.on("data", (chunk: Buffer) => {
+      process.stderr.write(`[tauri-driver] ${chunk.toString()}`);
     });
     tauriDriver.on("exit", (code) => {
       if (!exiting && code !== 0 && code !== null) {

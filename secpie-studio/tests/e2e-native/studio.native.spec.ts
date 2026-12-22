@@ -113,7 +113,10 @@ describe("SecPie Studio Native Binary E2E (Layer 3)", () => {
     const cmContent = cmSurface.$(".cm-content");
     await cmContent.waitForDisplayed({ timeout: 10_000 });
     await cmContent.click();
-    await browser.keys(["End", "Enter", "// unsaved native buffer"]);
+    const marker = "unsaved_native_buffer";
+    await browser.keys(["End"]);
+    await browser.keys(["Enter"]);
+    await browser.keys(marker);
 
     const dirtyDot = await waitForTestId("editor-tab-dirty", 5_000);
     assert.equal(await dirtyDot.isDisplayed(), true);
@@ -126,8 +129,15 @@ describe("SecPie Studio Native Binary E2E (Layer 3)", () => {
     await overlay.waitForDisplayed({ reverse: true, timeout: 5_000 });
 
     assert.equal(await dirtyDot.isDisplayed(), true);
-    const editorText = await cmSurface.getText();
-    assert.equal(editorText.includes("unsaved native buffer"), true);
+    const editorText = await browser.execute(() => {
+      const el = document.querySelector('[data-testid="codemirror-surface"] .cm-content');
+      return el?.textContent ?? "";
+    });
+    assert.equal(
+      editorText.includes(marker),
+      true,
+      `Expected '${marker}' in editor text after Esc, got: ${editorText.slice(0, 200)}`,
+    );
   });
 
   it("TC-25: multi-window workspace isolation via getWindowHandles and switchToWindow", async () => {

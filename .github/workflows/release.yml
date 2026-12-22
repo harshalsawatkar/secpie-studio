@@ -13,7 +13,7 @@ permissions:
 jobs:
   release-windows:
     name: Build SecPie Studio NSIS Installer, Gate Tests, SBOM & SLSA Provenance
-    runs-on: windows-latest
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
 
