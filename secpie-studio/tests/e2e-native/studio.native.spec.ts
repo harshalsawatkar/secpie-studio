@@ -116,10 +116,29 @@ describe("SecPie Studio Native Binary E2E (Layer 3)", () => {
     const marker = "unsaved_native_buffer";
     await browser.keys(["End"]);
     await browser.keys(["Enter"]);
-    await browser.keys(marker);
+    await browser.keys(Array.from(marker));
 
     const dirtyDot = await waitForTestId("editor-tab-dirty", 5_000);
     assert.equal(await dirtyDot.isDisplayed(), true);
+    await browser.waitUntil(
+      async () => {
+        const txt = await browser.execute(() => {
+          const el = document.querySelector('[data-testid="codemirror-surface"] .cm-content');
+          return el?.textContent ?? "";
+        });
+        return txt.includes(marker);
+      },
+      { timeout: 5_000, timeoutMsg: `Expected '${marker}' to appear in CodeMirror before Ctrl+,` },
+    ).catch(async () => {
+      // Fallback for WebKitGTK dropping multi-char synthetic keys inside contenteditable.
+      await browser.execute((text: string) => {
+        const el = document.querySelector<HTMLElement>('[data-testid="codemirror-surface"] .cm-content');
+        if (el) {
+          el.focus();
+          document.execCommand("insertText", false, text);
+        }
+      }, marker);
+    });
 
     await browser.keys(["Control", ","]);
     const overlay = await waitForTestId("setup-overlay", 5_000);
@@ -136,7 +155,7 @@ describe("SecPie Studio Native Binary E2E (Layer 3)", () => {
     assert.equal(
       editorText.includes(marker),
       true,
-      `Expected '${marker}' in editor text after Esc, got: ${editorText.slice(0, 200)}`,
+      `Expected '${marker}' in editor text after Esc, got: ${editorText.slice(0, 300)}`,
     );
   });
 
