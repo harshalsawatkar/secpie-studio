@@ -1,5 +1,6 @@
 import { useState } from "preact/hooks";
 import { formatHardwarePillLabel } from "../../lib/profileSync";
+import type { ToolInstallProbe } from "../../lib/toolsCatalog";
 import type { HardwareReport, ProfileSyncState, WorkbenchMode, WorkspaceSession } from "../../lib/types";
 import { CpuIcon, LaunchIcon, ShieldIcon } from "../Icons";
 
@@ -12,6 +13,8 @@ interface ActivityTopBarProps {
   workbenchMode: WorkbenchMode;
   rightSidebarOpen: boolean;
   zedMissingMessage: string | null;
+  zedProbe?: ToolInstallProbe;
+  watchingZed?: boolean;
   onOpenWorkspaceSwitcher: () => void;
   onPickNewWindow: () => void;
   onQuickOpen: () => void;
@@ -19,13 +22,23 @@ interface ActivityTopBarProps {
   onToggleRightSidebar: () => void;
   onOpenSetupHardware: () => void;
   onLaunchZed: () => void;
+  onDownloadZed: () => void;
+  onRunZedInstaller: () => void;
   onDismissZedPopover: () => void;
   onRecheckZed: () => void;
   onOpenSetup: () => void;
   onAnnounce: (msg: string) => void;
 }
 
-function ZedMissingPopover(props: { onDismiss: () => void; onRecheck: () => void; onAnnounce: (msg: string) => void }) {
+function ZedMissingPopover(props: {
+  zedProbe?: ToolInstallProbe;
+  watchingZed?: boolean;
+  onDownloadZed: () => void;
+  onRunZedInstaller: () => void;
+  onDismiss: () => void;
+  onRecheck: () => void;
+  onAnnounce: (msg: string) => void;
+}) {
   const [copiedZed, setCopiedZed] = useState(false);
   const handleCopyZedCmd = async () => {
     const cmd = "winget install ZedIndustries.Zed";
@@ -38,19 +51,26 @@ function ZedMissingPopover(props: { onDismiss: () => void; onRecheck: () => void
       props.onAnnounce(`Copy manually: ${cmd}`);
     }
   };
+  const found = Boolean(props.zedProbe?.installerDownloaded);
   return (
     <div className="anchored-popover" role="dialog" aria-label="Stock Zed Installation Guidance" data-testid="zed-missing-popover">
       <div className="row-between">
         <strong className="text-sm">Stock Zed Not Found (Optional)</strong>
         <button type="button" className="btn btn-ghost btn-sm" onClick={props.onDismiss}>Close</button>
       </div>
-      <p className="muted text-xs">Edit files right here in SecPie Studio, or install stock Zed locally:</p>
-      <code className="callout text-xs">winget install ZedIndustries.Zed</code>
-      <div className="row-between">
-        <button type="button" className="btn btn-primary btn-sm" data-testid="tool-copy-cmd-zed" onClick={() => void handleCopyZedCmd()}>
-          {copiedZed ? "Copied!" : "Copy winget command"}
-        </button>
+      <p className="muted text-xs">
+        {found ? "Zed installer found in Downloads. Run it to finish setup." : props.watchingZed ? "Waiting for Zed installer — checking automatically..." : "Edit files right here in SecPie Studio, or download stock Zed directly."}
+      </p>
+      <div className="row" style={{ gap: "6px" }}>
+        {found ? (
+          <button type="button" className="btn btn-primary btn-sm" data-testid="btn-run-zed-installer" onClick={props.onRunZedInstaller}>Run Installer</button>
+        ) : (
+          <button type="button" className="btn btn-primary btn-sm" data-testid="btn-download-zed" onClick={props.onDownloadZed}>Download Zed</button>
+        )}
         <button type="button" className="btn btn-ghost btn-sm" onClick={props.onRecheck}>Re-check</button>
+        <button type="button" className="btn btn-ghost btn-sm" data-testid="tool-copy-cmd-zed" onClick={() => void handleCopyZedCmd()} title="Copy CLI command">
+          {copiedZed ? "Copied" : "CLI"}
+        </button>
       </div>
     </div>
   );
@@ -120,10 +140,14 @@ function TopBarRightGroup(props: {
   workbenchMode: WorkbenchMode;
   rightSidebarOpen: boolean;
   zedMissingMessage: string | null;
+  zedProbe?: ToolInstallProbe;
+  watchingZed?: boolean;
   onChangeWorkbenchMode: (mode: WorkbenchMode) => void;
   onToggleRightSidebar: () => void;
   onOpenSetupHardware: () => void;
   onLaunchZed: () => void;
+  onDownloadZed: () => void;
+  onRunZedInstaller: () => void;
   onDismissZedPopover: () => void;
   onRecheckZed: () => void;
   onOpenSetup: () => void;
@@ -140,7 +164,7 @@ function TopBarRightGroup(props: {
           <LaunchIcon size={12} /> Zed
         </button>
         {props.zedMissingMessage && (
-          <ZedMissingPopover onDismiss={props.onDismissZedPopover} onRecheck={props.onRecheckZed} onAnnounce={props.onAnnounce} />
+          <ZedMissingPopover zedProbe={props.zedProbe} watchingZed={props.watchingZed} onDownloadZed={props.onDownloadZed} onRunZedInstaller={props.onRunZedInstaller} onDismiss={props.onDismissZedPopover} onRecheck={props.onRecheckZed} onAnnounce={props.onAnnounce} />
         )}
       </div>
       <button type="button" className="btn btn-ghost btn-sm" data-testid="topbar-setup-btn" onClick={props.onOpenSetup} title="Setup & Preferences (Ctrl+,)">
@@ -186,6 +210,10 @@ export function ActivityTopBar(props: ActivityTopBarProps) {
         onToggleRightSidebar={props.onToggleRightSidebar}
         onOpenSetupHardware={props.onOpenSetupHardware}
         onLaunchZed={props.onLaunchZed}
+        onDownloadZed={props.onDownloadZed}
+        onRunZedInstaller={props.onRunZedInstaller}
+        zedProbe={props.zedProbe}
+        watchingZed={props.watchingZed}
         onDismissZedPopover={props.onDismissZedPopover}
         onRecheckZed={props.onRecheckZed}
         onOpenSetup={props.onOpenSetup}

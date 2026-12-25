@@ -1,5 +1,6 @@
 import { useState } from "preact/hooks";
 import { computeHardwareCapacity } from "../../lib/modelCapacity";
+import type { ToolInstallProbe } from "../../lib/toolsCatalog";
 import type {
   AgentDescriptor,
   AuditAndProvenance,
@@ -41,11 +42,16 @@ export interface SecPieSidebarProps {
   selectedModel: string;
   pullProgress: OllamaPullProgressEvent | null;
   busyModelTag: string | null;
+  ollamaProbe?: ToolInstallProbe;
+  watchingOllama?: boolean;
   onChangeTab: (t: RightSidebarTabId) => void;
   onChangeInspectorTab: (t: InspectorTabId) => void;
   onSelectFinding: (f: Finding) => void;
   onSelectModel: (tag: string) => void;
   onStartOllama: () => void;
+  onDownloadOllama?: () => void;
+  onCheckOllamaInstall?: () => void;
+  onRunOllamaInstaller?: () => void;
   onRefreshOllama: () => void;
   onPullModel: (tag: string) => void;
   onSendMessage: (prompt: string) => void;
@@ -108,24 +114,50 @@ function PullProgressBar({ pullProgress, busyModelTag }: { pullProgress: OllamaP
 
 function OllamaSetupCard(p: SecPieSidebarProps) {
   const installed = Boolean(p.ollamaStatus?.installed);
+  const installerReady = !installed && Boolean(p.ollamaProbe?.installerDownloaded);
   return (
     <div className="callout stack-sm" data-testid="sidebar-ollama-setup-card" style={{ padding: "12px", background: "var(--surface)" }}>
-      <strong className="text-sm">{installed ? "Ollama is stopped" : "Ollama is not installed"}</strong>
+      <strong className="text-sm">{installed ? "Ollama is stopped" : installerReady ? "Installer found in Downloads" : "Ollama is not installed"}</strong>
       <p className="text-xs muted">
         {installed
           ? "Start the local Ollama daemon on 127.0.0.1:11434 to run private code chat."
-          : "Install Ollama locally for zero-egress coding assistance."}
+          : installerReady
+            ? "Run OllamaSetup.exe to complete local installation."
+            : "Download Ollama directly to enable zero-egress local coding chat."}
       </p>
-      <div className="row" style={{ gap: "6px" }}>
-        <button type="button" className="btn btn-primary btn-sm" data-testid="btn-start-ollama" onClick={p.onStartOllama}>
-          Start Ollama
+      {!installed && p.watchingOllama && !installerReady && (
+        <div className="row-between text-xs muted" data-testid="ollama-download-watcher" role="status">
+          <span>Waiting for OllamaSetup.exe — checking your system automatically...</span>
+          {p.onCheckOllamaInstall && (
+            <button type="button" className="btn btn-ghost btn-sm" data-testid="btn-check-ollama-install" onClick={p.onCheckOllamaInstall}>
+              Check Now
+            </button>
+          )}
+        </div>
+      )}
+      <div className="row" style={{ gap: "6px", flexWrap: "wrap" }}>
+        {installed ? (
+          <button type="button" className="btn btn-primary btn-sm" data-testid="btn-start-ollama" onClick={p.onStartOllama}>
+            Start Ollama
+          </button>
+        ) : installerReady ? (
+          <button type="button" className="btn btn-primary btn-sm" data-testid="btn-run-ollama-installer" onClick={() => p.onRunOllamaInstaller?.()}>
+            Run Installer
+          </button>
+        ) : (
+          <button type="button" className="btn btn-primary btn-sm" data-testid="btn-download-ollama" onClick={() => p.onDownloadOllama?.()}>
+            Download Ollama
+          </button>
+        )}
+        <button type="button" className="btn btn-ghost btn-sm" onClick={installed ? p.onRefreshOllama : () => (p.onCheckOllamaInstall ? p.onCheckOllamaInstall() : p.onRefreshOllama())}>
+          Re-check
         </button>
-        <button type="button" className="btn btn-ghost btn-sm" data-testid="btn-copy-ollama-cmd" onClick={() => void copyWingetCmd(p.onAnnounce)}>
-          Copy install cmd
-        </button>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={p.onRefreshOllama}>Re-check</button>
+        {!installed && (
+          <button type="button" className="btn btn-ghost btn-sm" data-testid="btn-copy-ollama-cmd" onClick={() => void copyWingetCmd(p.onAnnounce)} title="Copy winget install Ollama.Ollama">
+            CLI
+          </button>
+        )}
       </div>
-      <code className="text-xs muted mono">winget install Ollama.Ollama</code>
     </div>
   );
 }
@@ -287,7 +319,12 @@ export function SecPieSidebar(p: SecPieSidebarProps) {
             selectedModel={p.selectedModel}
             pullProgress={p.pullProgress}
             busyModelTag={p.busyModelTag}
+            ollamaProbe={p.ollamaProbe}
+            watchingOllama={p.watchingOllama}
             onStartOllama={p.onStartOllama}
+            onDownloadOllama={p.onDownloadOllama}
+            onCheckOllamaInstall={p.onCheckOllamaInstall}
+            onRunOllamaInstaller={p.onRunOllamaInstaller}
             onRefreshOllama={p.onRefreshOllama}
             onPullModel={p.onPullModel}
             onSelectModel={p.onSelectModel}

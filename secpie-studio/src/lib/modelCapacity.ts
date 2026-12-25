@@ -161,9 +161,9 @@ export function buildReadinessChecklist(params: {
         ? `Running on ${params.ollamaStatus?.baseUrl ?? "http://127.0.0.1:11434"}${ver}`
         : ollamaInstalled
           ? "Ollama is installed but stopped on 127.0.0.1:11434."
-          : "Ollama is not installed. Run: winget install Ollama.Ollama",
-      actionLabel: running ? undefined : ollamaInstalled ? "Start Ollama" : "Copy install command",
-      actionKind: running ? undefined : ollamaInstalled ? "start_ollama" : "copy_ollama_install",
+          : "Not installed yet — click Download Ollama to install locally",
+      actionLabel: running ? undefined : ollamaInstalled ? "Start Ollama" : "Download Ollama",
+      actionKind: running ? undefined : ollamaInstalled ? "start_ollama" : "download_ollama",
     },
     {
       id: "coding_model",

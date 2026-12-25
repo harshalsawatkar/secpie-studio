@@ -1,4 +1,5 @@
 import { buildReadinessChecklist } from "../../lib/modelCapacity";
+import type { ToolInstallProbe } from "../../lib/toolsCatalog";
 import type {
   ActivityViewId,
   AgentDescriptor,
@@ -64,6 +65,10 @@ export interface IdeWorkspaceShellProps {
   selectedChatModel: string;
   pullProgress: OllamaPullProgressEvent | null;
   busyModelTag: string | null;
+  ollamaProbe?: ToolInstallProbe;
+  watchingOllama?: boolean;
+  zedProbe?: ToolInstallProbe;
+  watchingZed?: boolean;
   lastScanMs: number | null;
   secpieExeReady: boolean;
   globalError: string | null;
@@ -87,7 +92,12 @@ export interface IdeWorkspaceShellProps {
   onToggleBottomDrawer: () => void;
   onChangeInspectorTab: (tab: InspectorTabId) => void;
   onStartOllama: () => void;
+  onDownloadOllama?: () => void;
+  onCheckOllamaInstall?: () => void;
+  onRunOllamaInstaller?: () => void;
   onRefreshOllama: () => void;
+  onDownloadZed: () => void;
+  onRunZedInstaller: () => void;
   onPullModel: (tag: string) => void;
   onSelectChatModel: (tag: string) => void;
   onSendChatMessage: (prompt: string) => void;
@@ -155,8 +165,13 @@ function LeftSidebarSlot({ p }: { p: IdeWorkspaceShellProps }) {
             selectedModel={p.selectedChatModel}
             pullProgress={p.pullProgress}
             busyModelTag={p.busyModelTag}
+            ollamaProbe={p.ollamaProbe}
+            watchingOllama={p.watchingOllama}
             compact
             onStartOllama={p.onStartOllama}
+            onDownloadOllama={p.onDownloadOllama}
+            onCheckOllamaInstall={p.onCheckOllamaInstall}
+            onRunOllamaInstaller={p.onRunOllamaInstaller}
             onRefreshOllama={p.onRefreshOllama}
             onPullModel={p.onPullModel}
             onSelectModel={p.onSelectChatModel}
@@ -186,9 +201,12 @@ function IdeCenterColumn({ p, openRelPaths, activeTabObj }: { p: IdeWorkspaceShe
           jumpRequest={p.jumpRequest} insertRequest={p.insertRequest}
           hardware={p.hardware} ollamaStatus={p.ollamaStatus} workspaceRoot={p.workspaceRoot}
           selectedModel={p.selectedChatModel} pullProgress={p.pullProgress} busyModelTag={p.busyModelTag}
+          ollamaProbe={p.ollamaProbe} watchingOllama={p.watchingOllama}
           onChangeContent={p.onChangeContent} onSaveFile={p.onSaveFile} onOpenFolder={p.onOpenFolder}
           onOpenNewWindow={p.onPickNewWindow} onOpenDemoSample={p.onOpenDemoSample}
-          onStartOllama={p.onStartOllama} onRefreshOllama={p.onRefreshOllama}
+          onStartOllama={p.onStartOllama} onDownloadOllama={p.onDownloadOllama}
+          onCheckOllamaInstall={p.onCheckOllamaInstall} onRunOllamaInstaller={p.onRunOllamaInstaller}
+          onRefreshOllama={p.onRefreshOllama}
           onPullModel={p.onPullModel} onSelectModel={p.onSelectChatModel} onAnnounce={p.onAnnounce}
         />
       </div>
@@ -209,9 +227,12 @@ function RightSidebarSlot({ p }: { p: IdeWorkspaceShellProps }) {
       memories={p.memories} attempts={p.attempts} auditData={p.auditData} evalResult={p.evalResult}
       messages={p.chatMessages} sending={p.chatSending} selectedModel={p.selectedChatModel}
       pullProgress={p.pullProgress} busyModelTag={p.busyModelTag}
+      ollamaProbe={p.ollamaProbe} watchingOllama={p.watchingOllama}
       onChangeTab={p.onChangeRightSidebarTab} onChangeInspectorTab={p.onChangeInspectorTab}
       onSelectFinding={(f) => p.onSelectFile(f.file_path, f.line_start)} onSelectModel={p.onSelectChatModel}
-      onStartOllama={p.onStartOllama} onRefreshOllama={p.onRefreshOllama} onPullModel={p.onPullModel}
+      onStartOllama={p.onStartOllama} onDownloadOllama={p.onDownloadOllama}
+      onCheckOllamaInstall={p.onCheckOllamaInstall} onRunOllamaInstaller={p.onRunOllamaInstaller}
+      onRefreshOllama={p.onRefreshOllama} onPullModel={p.onPullModel}
       onSendMessage={p.onSendChatMessage} onClearChat={p.onClearChat} onInsertCode={p.onInsertCode}
       onOpenFolder={p.onOpenFolder} onAnnounce={p.onAnnounce}
     />
@@ -261,7 +282,10 @@ export function IdeWorkspaceShell(p: IdeWorkspaceShellProps) {
         rightSidebarOpen={p.rightSidebarOpen} zedMissingMessage={p.zedMissingMsg}
         onOpenWorkspaceSwitcher={p.onOpenSwitcher} onPickNewWindow={p.onPickNewWindow} onQuickOpen={p.onQuickOpen}
         onChangeWorkbenchMode={p.onChangeMode} onToggleRightSidebar={p.onToggleRightSidebar}
-        onOpenSetupHardware={p.onOpenSetup} onLaunchZed={p.onLaunchZed} onDismissZedPopover={p.onDismissZedPopover}
+        onOpenSetupHardware={p.onOpenSetup} onLaunchZed={p.onLaunchZed}
+        onDownloadZed={p.onDownloadZed} onRunZedInstaller={p.onRunZedInstaller}
+        zedProbe={p.zedProbe} watchingZed={p.watchingZed}
+        onDismissZedPopover={p.onDismissZedPopover}
         onRecheckZed={p.onLaunchZed} onOpenSetup={p.onOpenSetup} onAnnounce={p.onAnnounce}
       />
       <div className="ide-workspace" style={gridVars}>

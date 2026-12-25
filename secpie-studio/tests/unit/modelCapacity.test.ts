@@ -136,6 +136,18 @@ describe("buildReadinessChecklist", () => {
     expect(items.find((i) => i.id === "workspace")?.done).toBe(false);
   });
 
+  it("sets download_ollama action when Ollama is not installed", () => {
+    const items = buildReadinessChecklist({
+      hardware: RTX_3080,
+      ollamaStatus: makeStatus({ installed: false, running: false, installedModels: [] }),
+      workspaceRoot: "",
+    });
+    const ollamaItem = items.find((i) => i.id === "ollama");
+    expect(ollamaItem?.done).toBe(false);
+    expect(ollamaItem?.actionKind).toBe("download_ollama");
+    expect(ollamaItem?.actionLabel).toBe("Download Ollama");
+  });
+
   it("marks all 5 checks done when Ollama, models, and workspace are ready", () => {
     const items = buildReadinessChecklist({
       hardware: WORKSTATION_24GB,

@@ -453,6 +453,7 @@ export interface ReadinessCheckItem {
   detail: string;
   actionLabel?: string;
   actionKind?:
+    | "download_ollama"
     | "start_ollama"
     | "copy_ollama_install"
     | "pull_coding"

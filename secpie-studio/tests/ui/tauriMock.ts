@@ -28,6 +28,7 @@ export interface MockScenarioOptions {
   zedLaunchOk?: boolean;
   antigravityInstalled?: boolean;
   antigravityTestOk?: boolean;
+  ollamaInstalled?: boolean;
   ollamaRunning?: boolean;
   installedOllamaModels?: {
     name: string;
@@ -127,7 +128,9 @@ export async function installTauriMock(page: Page, opts: MockScenarioOptions = {
     };
 
     let pluginInstalled = options.antigravityInstalled ?? false;
-    let ollamaRunning = options.ollamaRunning ?? true;
+    let ollamaInstalled = options.ollamaInstalled ?? true;
+    let ollamaInstallerDownloaded = false;
+    let ollamaRunning = ollamaInstalled && (options.ollamaRunning ?? true);
     const installedOllamaModels = options.installedOllamaModels
       ? options.installedOllamaModels.map((m) => ({ ...m }))
       : [
@@ -136,13 +139,13 @@ export async function installTauriMock(page: Page, opts: MockScenarioOptions = {
           { name: "qwen3:8b", sizeBytes: 5_100_000_000, modifiedAt: "2026-12-20T10:00:00Z", digest: "sha256:ccc" },
         ];
     const buildOllamaStatus = (baseUrl: string) => ({
-      installed: true, binaryPath: "C:\\Program Files\\Ollama\\ollama.exe",
+      installed: ollamaInstalled, binaryPath: ollamaInstalled ? "C:\\Program Files\\Ollama\\ollama.exe" : null,
       running: ollamaRunning, baseUrl, version: ollamaRunning ? "0.6.8" : null,
       installedModels: ollamaRunning ? installedOllamaModels : [],
       loadedModels: ollamaRunning && installedOllamaModels.length > 0
         ? [{ name: installedOllamaModels[0].name, sizeBytes: 5_600_000_000, sizeVramBytes: 5_600_000_000, expiresAt: "2026-12-21T18:10:00Z" }]
         : [],
-      error: ollamaRunning ? null : "Connection refused (127.0.0.1:11434)",
+      error: !ollamaInstalled ? "Ollama is not installed" : ollamaRunning ? null : "Connection refused (127.0.0.1:11434)",
     });
     const windowsList = [
       {
@@ -367,8 +370,33 @@ export async function installTauriMock(page: Page, opts: MockScenarioOptions = {
           case "get_ollama_status":
             return buildOllamaStatus(String(args.baseUrl ?? "http://127.0.0.1:11434"));
           case "start_ollama_daemon":
+            if (!ollamaInstalled) throw new Error("Ollama is not installed.");
             ollamaRunning = true;
             return buildOllamaStatus(String(args.baseUrl ?? "http://127.0.0.1:11434"));
+          case "open_tool_download": {
+            const toolName = String(args.toolName ?? "");
+            if (toolName === "ollama") ollamaInstallerDownloaded = true;
+            return { toolName, url: `https://example.local/${toolName}`, opened: true, message: `Opened download for ${toolName}` };
+          }
+          case "check_tool_install_status": {
+            const toolName = String(args.toolName ?? "");
+            if (toolName === "ollama") {
+              return {
+                toolName, installed: ollamaInstalled,
+                binaryPath: ollamaInstalled ? "C:\\Program Files\\Ollama\\ollama.exe" : null,
+                installerDownloaded: ollamaInstallerDownloaded,
+                installerPath: ollamaInstallerDownloaded ? "C:\\Users\\dev\\Downloads\\OllamaSetup.exe" : null,
+                running: ollamaRunning,
+                statusLabel: ollamaInstalled ? (ollamaRunning ? "Installed & Running" : "Installed (Stopped)") : ollamaInstallerDownloaded ? "Installer Downloaded" : "Not Downloaded",
+              };
+            }
+            return { toolName, installed: !missingSet.has(toolName), binaryPath: null, installerDownloaded: false, installerPath: null, running: false, statusLabel: missingSet.has(toolName) ? "Not Downloaded" : "Installed" };
+          }
+          case "launch_downloaded_installer": {
+            const toolName = String(args.toolName ?? "");
+            if (toolName === "ollama") { ollamaInstalled = true; ollamaInstallerDownloaded = false; ollamaRunning = true; }
+            return `Launched installer for ${toolName}`;
+          }
           case "pull_ollama_model": {
             const pulledTag = String(args.modelTag ?? "");
             if (pulledTag && !installedOllamaModels.some((m) => m.name === pulledTag)) {

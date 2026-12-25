@@ -1,5 +1,7 @@
 import { PREVIEW_HARDWARE, PREVIEW_SCAN_REPORT } from "./previewData";
 import { PREVIEW_FILES, PREVIEW_OLLAMA_STATUS } from "./previewWorkspace";
+import { getToolGuidance } from "./toolsCatalog";
+import type { ToolDownloadAction, ToolInstallProbe } from "./toolsCatalog";
 import type {
   Finding,
   HardwareReport,
@@ -70,11 +72,21 @@ const SIM_RULES: Array<{
 
 let scenario: PreviewScenarioPreset = { hardware: "rtx3080", ollama: "ready" };
 let installedModels: OllamaModelInfo[] = READY_MODELS.map((m) => ({ ...m }));
+let downloadedInstallers: Record<string, string> = {};
+const installedOptionalTools = new Set<string>();
+const pendingDownloadTimers: Record<string, ReturnType<typeof setTimeout>> = {};
 const previewFiles: Record<string, WorkspaceFileContent> = Object.fromEntries(
   Object.entries(PREVIEW_FILES).map(([path, file]) => [path, { ...file }]),
 );
 
 const normTag = (tag: string) => tag.trim().toLowerCase().replace(/:latest$/, "");
+
+function clearPendingDownloadTimers(): void {
+  for (const key of Object.keys(pendingDownloadTimers)) {
+    clearTimeout(pendingDownloadTimers[key]);
+    delete pendingDownloadTimers[key];
+  }
+}
 
 export function getPreviewScenario(): PreviewScenarioPreset {
   return { ...scenario };
@@ -83,11 +95,24 @@ export function getPreviewScenario(): PreviewScenarioPreset {
 export function setPreviewScenario(preset: PreviewScenarioPreset): PreviewScenarioPreset {
   scenario = { ...preset };
   installedModels = preset.ollama === "ready" ? READY_MODELS.map((m) => ({ ...m })) : [];
+  if (preset.ollama === "not_installed") {
+    clearPendingDownloadTimers();
+    downloadedInstallers = {};
+  }
   return getPreviewScenario();
 }
 
 export function getSimulatedHardware(): HardwareReport {
-  const tools = PREVIEW_HARDWARE.tools.map((t) => ({ ...t }));
+  const tools = PREVIEW_HARDWARE.tools.map((t) => {
+    if (t.name === "ollama") {
+      const installed = scenario.ollama !== "not_installed";
+      return { ...t, installed, detail: installed ? t.detail : "Not installed in preview scenario" };
+    }
+    if (installedOptionalTools.has(t.name)) {
+      return { ...t, installed: true, detail: `Installed (${t.name}.exe simulated)` };
+    }
+    return { ...t };
+  });
   if (scenario.hardware === "laptop-cpu") {
     return {
       cpuThreads: 12, totalRamGb: 16, availableRamGb: 8.8, gpuName: null,
@@ -236,4 +261,89 @@ export function simulateOllamaChat(
     ].join("\n"),
     metrics: { ttftMs: 128, tokensPerSec, promptTokens: 48, completionTokens: 76, loadDurationMs: 180 },
   };
+}
+
+const SIM_INSTALLER_NAMES: Record<string, string> = {
+  ollama: "OllamaSetup.exe",
+  zed: "Zed-Setup.exe",
+  cargo: "rustup-init.exe",
+  "llama-server": "llama-bin-win-x64.zip",
+  opengrep: "opengrep-windows-x64.zip",
+  gitleaks: "gitleaks-windows-x64.zip",
+  "osv-scanner": "osv-scanner-windows-amd64.exe",
+};
+
+export function simulateOpenToolDownload(toolName: string): ToolDownloadAction {
+  const guidance = getToolGuidance(toolName);
+  let opened = false;
+  if (typeof window !== "undefined" && typeof window.open === "function") {
+    try {
+      window.open(guidance.downloadUrl, "_blank", "noopener,noreferrer");
+      opened = true;
+    } catch {
+      opened = false;
+    }
+  }
+  if (pendingDownloadTimers[toolName]) {
+    clearTimeout(pendingDownloadTimers[toolName]);
+  }
+  const fileName = SIM_INSTALLER_NAMES[toolName] ?? `${toolName}-installer.exe`;
+  pendingDownloadTimers[toolName] = setTimeout(() => {
+    downloadedInstallers[toolName] = `C:\\Users\\Demo\\Downloads\\${fileName}`;
+    delete pendingDownloadTimers[toolName];
+  }, 1200);
+  return {
+    toolName,
+    url: guidance.downloadUrl,
+    opened,
+    message: opened
+      ? `Opened ${guidance.downloadLabel}. Watching Downloads for ${fileName}...`
+      : `Download link ready: ${guidance.downloadUrl}`,
+  };
+}
+
+export function simulateCheckToolInstallStatus(toolName: string): ToolInstallProbe {
+  const installerPath = downloadedInstallers[toolName] ?? null;
+  if (toolName === "ollama") {
+    const installed = scenario.ollama !== "not_installed";
+    const running = scenario.ollama === "ready" || scenario.ollama === "no_models";
+    const statusLabel = running
+      ? "Installed & Running"
+      : installed
+        ? "Installed (Stopped)"
+        : installerPath
+          ? "Installer Downloaded"
+          : "Not Downloaded";
+    return {
+      toolName,
+      installed,
+      binaryPath: installed ? PREVIEW_OLLAMA_STATUS.binaryPath : null,
+      installerDownloaded: Boolean(installerPath),
+      installerPath,
+      running,
+      statusLabel,
+    };
+  }
+  const baseTool = PREVIEW_HARDWARE.tools.find((t) => t.name === toolName);
+  const installed = Boolean(baseTool?.installed) || installedOptionalTools.has(toolName);
+  return {
+    toolName,
+    installed,
+    binaryPath: installed ? `C:\\Program Files\\${toolName}\\${toolName}.exe` : null,
+    installerDownloaded: Boolean(installerPath),
+    installerPath,
+    running: false,
+    statusLabel: installed ? "Installed" : installerPath ? "Installer Downloaded" : "Not Downloaded",
+  };
+}
+
+export function simulateLaunchDownloadedInstaller(toolName: string): string {
+  if (toolName === "ollama") {
+    scenario = { ...scenario, ollama: installedModels.length > 0 ? "ready" : "no_models" };
+    delete downloadedInstallers.ollama;
+    return "Launched OllamaSetup.exe (simulated install complete).";
+  }
+  installedOptionalTools.add(toolName);
+  delete downloadedInstallers[toolName];
+  return `Launched ${SIM_INSTALLER_NAMES[toolName] ?? toolName} (simulated install complete).`;
 }

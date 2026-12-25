@@ -5,7 +5,8 @@ import { PreviewModeBar } from "./components/ide/PreviewModeBar";
 import { QuickOpenModal } from "./components/overlays/QuickOpenModal";
 import { SetupPreferencesModal } from "./components/overlays/SetupPreferencesModal";
 import { WorkspaceSwitcherModal } from "./components/overlays/WorkspaceSwitcherModal";
-import { isTauriRuntime, openWorkspaceWindow } from "./lib/ipc";
+import { detectHardware, getOllamaStatus, isTauriRuntime, openWorkspaceWindow } from "./lib/ipc";
+import { useToolInstallWatcher } from "./lib/useToolInstallWatcher";
 import {
   getPreviewScenario,
   getSimulatedHardware,
@@ -142,11 +143,12 @@ function StudioModals(props: {
   profileSync: ReturnType<typeof deriveProfileSyncState>;
   act: ReturnType<typeof useStudioActions>;
   tabs: ReturnType<typeof useEditorTabs>;
+  watcher: ReturnType<typeof useToolInstallWatcher>;
   loadWorkspace: (ws: string) => Promise<void>;
   persistState: (patch: Partial<StudioState>) => void;
   userDismissedSetupRef: { current: boolean };
 }) {
-  const { s, act, tabs } = props;
+  const { s, act, tabs, watcher } = props;
   return (
     <>
       <SetupPreferencesModal
@@ -154,6 +156,10 @@ function StudioModals(props: {
         ollamaStatus={s.ollamaStatus} slots={s.slots} pluginStatus={s.pluginStatus}
         pluginInstallResult={s.pluginInstallResult} pluginTestResult={s.pluginTestResult}
         zedResult={s.zedResult} savedConfig={s.savedConfig} loading={s.overlayLoading}
+        toolProbes={watcher.probes} watchingTools={watcher.watchingTools}
+        onDownloadTool={(tool) => void watcher.downloadTool(tool)}
+        onCheckTool={(tool) => void watcher.checkToolNow(tool)}
+        onRunToolInstaller={(tool) => void watcher.runInstaller(tool)}
         onSkip={() => { props.userDismissedSetupRef.current = true; s.setSetupOpen(false); props.persistState({ setupCompleted: true }); }}
         onClose={() => { props.userDismissedSetupRef.current = true; s.setSetupOpen(false); }} onRefreshHardware={act.refreshHardware}
         onSelectProfile={(p) => { s.setManualProfile(p); props.persistState({ profileSource: "manual", selectedProfile: p }); }}
@@ -188,6 +194,15 @@ export function App() {
   const loadWorkspace = useWorkspaceLoader(s.setWorkspaceRoot, s.setTreeEntries, s.setFindings, s.setLastScanMs, s.setOpenWindows);
   useStudioBootstrapEffect({ ...s, userDismissedSetupRef, loadWorkspace });
   useStudioEventStream(s, streamingMsgIdRef);
+
+  const watcher = useToolInstallWatcher({
+    onToolDetected: (toolName) => {
+      void getOllamaStatus(s.slots.baseUrl).then(s.setOllamaStatus);
+      void detectHardware().then(s.setHardware);
+      s.setAnnouncement(`${toolName} detected on your system.`);
+    },
+    onAnnounce: s.setAnnouncement,
+  });
 
   const handlePreviewScenarioChange = (next: PreviewScenarioPreset) => {
     const applied = setPreviewScenario(next);
@@ -244,6 +259,8 @@ export function App() {
       auditData={s.auditData} evalResult={s.evalResult} slots={s.slots} ollamaStatus={s.ollamaStatus}
       chatMessages={s.chatMessages} chatSending={s.chatSending} selectedChatModel={s.selectedChatModel}
       pullProgress={s.pullProgress} busyModelTag={s.busyModelTag} lastScanMs={s.lastScanMs}
+      ollamaProbe={watcher.probes.ollama} watchingOllama={watcher.watchingTools.includes("ollama")}
+      zedProbe={watcher.probes.zed} watchingZed={watcher.watchingTools.includes("zed")}
       secpieExeReady={s.meta?.secpieExeReady !== false} globalError={s.globalError}
       onDismissError={() => s.setGlobalError(null)} onOpenSwitcher={() => s.setSwitcherOpen(true)}
       onPickNewWindow={act.pickNewWindow} onQuickOpen={() => s.setQuickOpenOpen(true)}
@@ -255,7 +272,13 @@ export function App() {
       onCloseTab={tabs.closeTab} onChangeContent={tabs.changeTabContent} onSaveFile={() => void tabs.saveActiveFile()}
       onToggleBottomDrawer={() => s.setBottomDrawerOpen((v) => !v)}
       onChangeInspectorTab={(t) => { s.setInspectorTab(t); persistState({ inspectorTab: t }); }}
-      onStartOllama={() => void act.startOllama()} onRefreshOllama={() => void act.refreshOllamaStatus()}
+      onStartOllama={() => void act.startOllama()}
+      onDownloadOllama={() => void watcher.downloadTool("ollama")}
+      onCheckOllamaInstall={() => void watcher.checkToolNow("ollama")}
+      onRunOllamaInstaller={() => void watcher.runInstaller("ollama")}
+      onRefreshOllama={() => void act.refreshOllamaStatus()}
+      onDownloadZed={() => void watcher.downloadTool("zed")}
+      onRunZedInstaller={() => void watcher.runInstaller("zed")}
       onPullModel={(tag) => void act.pullAndSelectModel(tag)} onSelectChatModel={s.setSelectedChatModel}
       onSendChatMessage={(msg) => void act.sendChatMessage(msg)} onClearChat={act.clearChat}
       onInsertCode={act.insertCodeIntoEditor} onAnnounce={s.setAnnouncement}
@@ -274,7 +297,7 @@ export function App() {
       ) : (
         shellNode
       )}
-      <StudioModals s={s} profileSync={profileSync} act={act} tabs={tabs} loadWorkspace={loadWorkspace} persistState={persistState} userDismissedSetupRef={userDismissedSetupRef} />
+      <StudioModals s={s} profileSync={profileSync} act={act} tabs={tabs} watcher={watcher} loadWorkspace={loadWorkspace} persistState={persistState} userDismissedSetupRef={userDismissedSetupRef} />
       <div className="sr-only" aria-live="polite">{s.announcement}</div>
     </>
   );

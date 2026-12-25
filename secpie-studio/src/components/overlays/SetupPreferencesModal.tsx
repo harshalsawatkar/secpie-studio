@@ -1,4 +1,5 @@
 import { useRef, useState } from "preact/hooks";
+import type { ToolInstallProbe } from "../../lib/toolsCatalog";
 import type {
   AntigravityPluginInstallResult,
   AntigravityPluginStatus,
@@ -33,6 +34,11 @@ export interface SetupPreferencesModalProps {
   zedResult: ZedWireResult | null;
   savedConfig: WizardConfigResult | null;
   loading: boolean;
+  toolProbes?: Record<string, ToolInstallProbe>;
+  watchingTools?: string[];
+  onDownloadTool?: (toolName: string) => void;
+  onCheckTool?: (toolName: string) => void;
+  onRunToolInstaller?: (toolName: string) => void;
   onSkip: () => void;
   onClose: () => void;
   onRefreshHardware: () => void;
@@ -89,6 +95,11 @@ function SetupBodySections({ p }: { p: SetupPreferencesModalProps }) {
       <section id="setup-sec-toolchain">
         <ToolchainSection
           tools={p.hardware?.tools ?? []}
+          toolProbes={p.toolProbes}
+          watchingTools={p.watchingTools}
+          onDownloadTool={p.onDownloadTool}
+          onCheckTool={p.onCheckTool}
+          onRunToolInstaller={p.onRunToolInstaller}
           onRefresh={p.onRefreshHardware}
           onAnnounce={p.onAnnounce}
         />

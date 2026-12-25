@@ -13,6 +13,7 @@ mod plugin_commands;
 mod probe;
 mod store_commands;
 mod studio_state;
+mod tool_install;
 mod window_manager;
 mod zed_commands;
 
@@ -104,6 +105,9 @@ fn main() {
             ollama_commands::save_model_slots,
             ollama_chat::ollama_chat,
             ollama_chat::start_ollama_daemon,
+            tool_install::open_tool_download,
+            tool_install::check_tool_install_status,
+            tool_install::launch_downloaded_installer,
         ])
         .build(tauri::generate_context!());
 

@@ -173,4 +173,34 @@ test.describe("Hardware Profile Sync, Models & Ollama Runtime", () => {
 
     checkEgress();
   });
+
+  test("TC-30: Direct Ollama download button auto-detects downloaded installer, runs installer, and transitions to ready", async ({ page }) => {
+    const checkEgress = assertZeroExternalEgress(page);
+    await installTauriMock(page, {
+      setupCompleted: true,
+      profile: "rtx3080",
+      ollamaInstalled: false,
+      ollamaRunning: false,
+      installedOllamaModels: [],
+      lastWorkspaceRoot: "h:\\SGH\\SecPie\\demo-workspace",
+    });
+    await page.goto("/");
+
+    await expect(page.getByTestId("sidebar-ollama-setup-card")).toBeVisible();
+    await expect(page.getByTestId("btn-download-ollama")).toBeVisible();
+
+    await page.getByTestId("btn-download-ollama").click();
+    await expect(page.getByTestId("btn-run-ollama-installer")).toBeVisible();
+
+    const callsAfterDownload = await getRecordedIpcCalls(page);
+    expect(callsAfterDownload.some((c) => c.cmd === "open_tool_download")).toBe(true);
+
+    await page.getByTestId("btn-run-ollama-installer").click();
+    await expect(page.getByTestId("sidebar-install-models-card")).toBeVisible();
+
+    const callsAfterLaunch = await getRecordedIpcCalls(page);
+    expect(callsAfterLaunch.some((c) => c.cmd === "launch_downloaded_installer")).toBe(true);
+
+    checkEgress();
+  });
 });

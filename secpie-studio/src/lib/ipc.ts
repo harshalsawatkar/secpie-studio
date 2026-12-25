@@ -13,13 +13,17 @@ import {
   getSimulatedHardware,
   getSimulatedOllamaStatus,
   readSimulatedFile,
+  simulateCheckToolInstallStatus,
+  simulateLaunchDownloadedInstaller,
   simulateOllamaChat,
+  simulateOpenToolDownload,
   simulatePullModel,
   simulateRunSmokeScan,
   simulateScanContent,
   simulateStartOllama,
   writeSimulatedFile,
 } from "./previewSimulator";
+import type { ToolDownloadAction, ToolInstallProbe } from "./toolsCatalog";
 import {
   PREVIEW_DEMO_ROOT,
   PREVIEW_PLUGIN_STATUS,
@@ -438,5 +442,23 @@ export function ollamaChat(req: {
 }): Promise<OllamaChatResponse> {
   return callTauri<OllamaChatResponse>("ollama_chat", { request: req }, () =>
     simulateOllamaChat(req.model, req.messages),
+  );
+}
+
+export function openToolDownload(toolName: string): Promise<ToolDownloadAction> {
+  return callTauri<ToolDownloadAction>("open_tool_download", { toolName }, () =>
+    simulateOpenToolDownload(toolName),
+  );
+}
+
+export function checkToolInstallStatus(toolName: string): Promise<ToolInstallProbe> {
+  return callTauri<ToolInstallProbe>("check_tool_install_status", { toolName }, () =>
+    simulateCheckToolInstallStatus(toolName),
+  );
+}
+
+export function launchDownloadedInstaller(toolName: string): Promise<string> {
+  return callTauri<string>("launch_downloaded_installer", { toolName }, () =>
+    simulateLaunchDownloadedInstaller(toolName),
   );
 }

@@ -6,6 +6,7 @@ import { useEffect, useRef } from "preact/hooks";
 import { loadLanguageExtension } from "../../lib/editor/languageLoader";
 import { applyDiagnosticsToView, createSecPieLintExtensions, jumpToEditorLine } from "../../lib/editor/secpieLint";
 import { secpieEditorTheme } from "../../lib/editor/secpieTheme";
+import type { ToolInstallProbe } from "../../lib/toolsCatalog";
 import type { Finding, HardwareReport, OllamaPullProgressEvent, OllamaStatus, OpenEditorTab } from "../../lib/types";
 import { StartReadinessCanvas } from "./StartReadinessCanvas";
 
@@ -33,12 +34,17 @@ interface CodeEditorPaneProps {
   selectedModel: string;
   pullProgress: OllamaPullProgressEvent | null;
   busyModelTag: string | null;
+  ollamaProbe?: ToolInstallProbe;
+  watchingOllama?: boolean;
   onChangeContent: (relPath: string, content: string, cursorLine: number, cursorCol: number) => void;
   onSaveFile: () => void;
   onOpenFolder: () => void;
   onOpenNewWindow: () => void;
   onOpenDemoSample: () => void;
   onStartOllama: () => void;
+  onDownloadOllama?: () => void;
+  onCheckOllamaInstall?: () => void;
+  onRunOllamaInstaller?: () => void;
   onRefreshOllama: () => void;
   onPullModel: (tag: string) => void;
   onSelectModel: (tag: string) => void;
@@ -163,10 +169,15 @@ export function CodeEditorPane(props: CodeEditorPaneProps) {
           selectedModel={props.selectedModel}
           pullProgress={props.pullProgress}
           busyModelTag={props.busyModelTag}
+          ollamaProbe={props.ollamaProbe}
+          watchingOllama={props.watchingOllama}
           onOpenFolder={props.onOpenFolder}
           onOpenNewWindow={props.onOpenNewWindow}
           onOpenDemo={props.onOpenDemoSample}
           onStartOllama={props.onStartOllama}
+          onDownloadOllama={props.onDownloadOllama}
+          onCheckOllamaInstall={props.onCheckOllamaInstall}
+          onRunOllamaInstaller={props.onRunOllamaInstaller}
           onRefreshOllama={props.onRefreshOllama}
           onPullModel={props.onPullModel}
           onSelectModel={props.onSelectModel}

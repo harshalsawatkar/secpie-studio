@@ -1,3 +1,4 @@
+import type { ToolInstallProbe } from "../../lib/toolsCatalog";
 import type {
   HardwareReport,
   OllamaPullProgressEvent,
@@ -12,10 +13,15 @@ export interface StartReadinessCanvasProps {
   selectedModel: string;
   pullProgress: OllamaPullProgressEvent | null;
   busyModelTag: string | null;
+  ollamaProbe?: ToolInstallProbe;
+  watchingOllama?: boolean;
   onOpenFolder: () => void;
   onOpenNewWindow?: () => void;
   onOpenDemo: () => void;
   onStartOllama: () => void;
+  onDownloadOllama?: () => void;
+  onCheckOllamaInstall?: () => void;
+  onRunOllamaInstaller?: () => void;
   onRefreshOllama: () => void;
   onPullModel: (tag: string) => void;
   onSelectModel: (tag: string) => void;
@@ -91,8 +97,13 @@ export function StartReadinessCanvas(p: StartReadinessCanvasProps) {
           selectedModel={p.selectedModel}
           pullProgress={p.pullProgress}
           busyModelTag={p.busyModelTag}
+          ollamaProbe={p.ollamaProbe}
+          watchingOllama={p.watchingOllama}
           compact
           onStartOllama={p.onStartOllama}
+          onDownloadOllama={p.onDownloadOllama}
+          onCheckOllamaInstall={p.onCheckOllamaInstall}
+          onRunOllamaInstaller={p.onRunOllamaInstaller}
           onRefreshOllama={p.onRefreshOllama}
           onPullModel={p.onPullModel}
           onSelectModel={p.onSelectModel}

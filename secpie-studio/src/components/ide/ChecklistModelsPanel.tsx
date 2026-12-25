@@ -3,6 +3,7 @@ import {
   computeHardwareCapacity,
   evaluateModelCompatibility,
 } from "../../lib/modelCapacity";
+import type { ToolInstallProbe } from "../../lib/toolsCatalog";
 import type {
   HardwareReport,
   ModelCompatibilityItem,
@@ -20,7 +21,12 @@ interface ChecklistModelsPanelProps {
   pullProgress: OllamaPullProgressEvent | null;
   busyModelTag: string | null;
   compact?: boolean;
+  ollamaProbe?: ToolInstallProbe;
+  watchingOllama?: boolean;
   onStartOllama: () => void;
+  onDownloadOllama?: () => void;
+  onCheckOllamaInstall?: () => void;
+  onRunOllamaInstaller?: () => void;
   onRefreshOllama: () => void;
   onPullModel: (tag: string) => void;
   onSelectModel: (tag: string) => void;
@@ -51,6 +57,7 @@ async function copyInstallCommand(onAnnounce: (msg: string) => void): Promise<vo
 
 function runAction(item: ReadinessCheckItem, codingTag: string, reasoningTag: string, p: ChecklistModelsPanelProps) {
   if (item.actionKind === "start_ollama") p.onStartOllama();
+  else if (item.actionKind === "download_ollama") p.onDownloadOllama?.();
   else if (item.actionKind === "copy_ollama_install") void copyInstallCommand(p.onAnnounce);
   else if (item.actionKind === "pull_coding") p.onPullModel(codingTag);
   else if (item.actionKind === "pull_reasoning") p.onPullModel(reasoningTag);
@@ -158,9 +165,13 @@ export function ChecklistModelsPanel(p: ChecklistModelsPanelProps) {
                 <div className="text-xs" style={{ fontWeight: 600, color: "var(--text)" }}>{item.label}</div>
                 <div className="text-xs muted" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{item.detail}</div>
               </div>
-              {!item.done && item.actionLabel && (
+              {!item.done && item.id === "ollama" && !p.ollamaStatus?.installed && p.ollamaProbe?.installerDownloaded && p.onRunOllamaInstaller ? (
+                <button type="button" className="btn btn-primary btn-sm" style={{ flexShrink: 0 }} data-testid="checklist-run-ollama-installer" onClick={p.onRunOllamaInstaller}>
+                  Run Installer
+                </button>
+              ) : !item.done && item.actionLabel && (
                 <button type="button" className="btn btn-ghost btn-sm" style={{ flexShrink: 0 }} disabled={pullBusy} onClick={() => runAction(item, cap.recommendedCodingTag, cap.recommendedReasoningTag, p)}>
-                  {item.actionLabel}
+                  {item.id === "ollama" && p.watchingOllama && !p.ollamaStatus?.installed ? "Checking..." : item.actionLabel}
                 </button>
               )}
             </div>
