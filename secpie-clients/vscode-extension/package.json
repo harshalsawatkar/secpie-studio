@@ -1,57 +1,113 @@
 {
-  "name": "secpie-local-thin-client",
-  "displayName": "SecPie Local (Optional Thin Client)",
-  "description": "Optional thin VS Code / VSCodium client connecting to local secpie.exe gateway with zero client-side proprietary rules or weights.",
-  "version": "0.2.0",
+  "name": "secpie-code",
+  "displayName": "SecPie Code (Local Ollama Agent)",
+  "description": "Claude Code-equivalent local AI coding agent and security reviewer for VS Code powered strictly by loopback Ollama (zero external egress).",
+  "version": "0.4.0",
   "publisher": "secpie-local",
   "license": "Apache-2.0",
   "engines": {
     "vscode": "^1.90.0"
   },
-  "categories": ["Other"],
+  "categories": ["AI", "Other"],
   "activationEvents": ["onStartupFinished"],
   "main": "./out/extension.js",
   "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "secpie-code",
+          "title": "SecPie Code",
+          "icon": "resources/secpie-icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "secpie-code": [
+        {
+          "type": "webview",
+          "id": "secpie.chatView",
+          "name": "SecPie Code"
+        }
+      ]
+    },
     "commands": [
-      { "command": "secpie.scanFile", "title": "SecPie: Scan Current File" },
-      { "command": "secpie.scanWorkspace", "title": "SecPie: Scan Workspace" },
-      { "command": "secpie.indexWorkspace", "title": "SecPie: Index Workspace" },
-      { "command": "secpie.checkStatus", "title": "SecPie: Check Local Inference Status" },
-      { "command": "secpie.openAgentPanel", "title": "SecPie: Open Agent Panel" }
+      { "command": "secpie.focusChat", "title": "SecPie Code: Focus Chat" },
+      { "command": "secpie.openInEditorTab", "title": "SecPie Code: Open in Editor Tab" },
+      { "command": "secpie.sendSelectionToChat", "title": "SecPie Code: Send Selection to Chat" },
+      { "command": "secpie.openSetup", "title": "SecPie Code: Open Setup & Models" },
+      { "command": "secpie.newSession", "title": "SecPie Code: New Session" },
+      { "command": "secpie.cyclePermissionMode", "title": "SecPie Code: Cycle Permission Mode" },
+      { "command": "secpie.scanFile", "title": "SecPie Code: Scan Current File" },
+      { "command": "secpie.scanWorkspace", "title": "SecPie Code: Scan Workspace" },
+      { "command": "secpie.acceptAllEdits", "title": "SecPie Code: Accept All Pending Edits" },
+      { "command": "secpie.rejectAllEdits", "title": "SecPie Code: Reject All Pending Edits" },
+      { "command": "secpie.checkStatus", "title": "SecPie Code: Check Local Ollama Status" }
+    ],
+    "keybindings": [
+      { "command": "secpie.focusChat", "key": "ctrl+shift+l", "mac": "cmd+shift+l" },
+      { "command": "secpie.sendSelectionToChat", "key": "alt+k", "when": "editorTextFocus" },
+      { "command": "secpie.cyclePermissionMode", "key": "ctrl+shift+m", "mac": "cmd+shift+m" }
     ],
     "configuration": {
-      "title": "SecPie Local",
+      "title": "SecPie Code",
       "properties": {
-        "secpie.gatewayUrl": {
+        "secpie.ollamaUrl": {
           "type": "string",
-          "default": "http://127.0.0.1:8080",
-          "description": "Local loopback SecPie Policy Gateway URL."
+          "default": "http://127.0.0.1:11434",
+          "description": "Local loopback Ollama endpoint (127.0.0.1, localhost, or ::1 only)."
         },
-        "secpie.tokenFile": {
+        "secpie.codingModel": {
           "type": "string",
-          "default": "",
-          "description": "Path to CSPRNG session bearer token file created by start-local.ps1."
+          "default": "qwen2.5-coder:7b",
+          "description": "Local Ollama model tag used for coding and file edits."
         },
-        "secpie.repoId": {
+        "secpie.reasoningModel": {
           "type": "string",
-          "default": "local",
-          "description": "Repository identifier used for indexing and provenance tags."
+          "default": "deepseek-r1:8b",
+          "description": "Local Ollama model tag used for planning, /review, and /security."
+        },
+        "secpie.initialPermissionMode": {
+          "type": "string",
+          "enum": ["ask", "auto-edit", "plan", "bypass"],
+          "default": "ask",
+          "description": "Default permission mode for agent tool execution."
         },
         "secpie.autoScanOnSave": {
           "type": "boolean",
           "default": true,
-          "description": "Run SECPIE-* diagnostics scan when saving a file."
+          "description": "Run offline SECPIE-* security diagnostics whenever a file is saved."
+        },
+        "secpie.numCtx": {
+          "type": "number",
+          "default": 8192,
+          "description": "Context window size sent to local Ollama (clamped to 2048..32768)."
+        },
+        "secpie.keepAliveSwap": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically unload the previous model (keep_alive: 0) when swapping models on <14 GB VRAM."
         }
       }
     }
   },
   "scripts": {
-    "compile": "tsc -p ./",
-    "watch": "tsc -watch -p ./"
+    "compile": "tsc -p ./ && vite build --config webview/vite.config.ts",
+    "compile:host": "tsc -p ./",
+    "compile:webview": "vite build --config webview/vite.config.ts",
+    "watch": "tsc -watch -p ./",
+    "test:unit": "vitest run",
+    "test:ui": "playwright test",
+    "package": "npx @vscode/vsce package"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@preact/preset-vite": "^2.9.0",
     "@types/node": "^20.14.0",
     "@types/vscode": "^1.90.0",
-    "typescript": "^5.5.0"
+    "happy-dom": "^21.0.4",
+    "preact": "^10.25.0",
+    "typescript": "^5.5.0",
+    "vite": "^6.4.6",
+    "vitest": "^4.1.12"
   }
 }

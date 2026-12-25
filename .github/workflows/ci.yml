@@ -191,6 +191,8 @@ jobs:
           if (Test-Path package-lock.json) { npm ci } else { npm install }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm run compile
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run test:unit
 
       - name: PowerShell 5.1 AST syntax check
         shell: powershell

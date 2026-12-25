@@ -1,42 +1,51 @@
 import * as path from "path";
 import * as vscode from "vscode";
-import { SecPieClient, SecPieFinding } from "./client";
+import { CheckpointManager, DIFF_SCHEME, SecPieDiffProvider } from "./checkpointManager";
+import { SessionStore } from "./sessionStore";
+import { VIEW_ID, SecPieWebviewProvider } from "./webviewProvider";
+import { scanTextOffline, scanWorkspaceOffline, type OfflineFinding } from "./workspaceTools";
 
-function toSeverity(sev: SecPieFinding["severity"]): vscode.DiagnosticSeverity {
-  switch (sev) {
-    case "critical":
-    case "high":
-      return vscode.DiagnosticSeverity.Error;
-    case "medium":
-      return vscode.DiagnosticSeverity.Warning;
-    default:
-      return vscode.DiagnosticSeverity.Information;
-  }
+function toDiagnosticSeverity(sev: OfflineFinding["severity"]): vscode.DiagnosticSeverity {
+  if (sev === "critical" || sev === "high") return vscode.DiagnosticSeverity.Error;
+  if (sev === "medium") return vscode.DiagnosticSeverity.Warning;
+  return vscode.DiagnosticSeverity.Information;
 }
 
-function getClient(): { client: SecPieClient; repoId: string } {
-  const cfg = vscode.workspace.getConfiguration("secpie");
-  const gatewayUrl = cfg.get<string>("gatewayUrl", "http://127.0.0.1:8080");
-  const tokenFile = cfg.get<string>("tokenFile", "");
-  const repoId = cfg.get<string>("repoId", "local");
-  return { client: new SecPieClient(gatewayUrl, tokenFile), repoId };
-}
-
-function renderFindings(
+function publishFindings(
   collection: vscode.DiagnosticCollection,
-  findings: SecPieFinding[],
   rootPath: string,
+  findings: OfflineFinding[],
+  singleUri?: vscode.Uri,
 ): void {
+  if (singleUri) {
+    const diags = findings.map((f) => {
+      const lineIdx = Math.max(0, f.line - 1);
+      const d = new vscode.Diagnostic(
+        new vscode.Range(lineIdx, 0, lineIdx, 200),
+        `[${f.ruleId}] ${f.message}`,
+        toDiagnosticSeverity(f.severity),
+      );
+      d.source = "SecPie Code";
+      d.code = f.ruleId;
+      return d;
+    });
+    collection.set(singleUri, diags);
+    return;
+  }
+
   const grouped = new Map<string, vscode.Diagnostic[]>();
   for (const f of findings) {
-    const abs = path.isAbsolute(f.file_path) ? f.file_path : path.join(rootPath, f.file_path);
-    const lineIdx = Math.max(0, (f.line_start || 1) - 1);
-    const range = new vscode.Range(lineIdx, 0, lineIdx, 200);
-    const diag = new vscode.Diagnostic(range, `[${f.rule_id}] ${f.message}`, toSeverity(f.severity));
-    diag.source = "SecPie";
-    diag.code = f.rule_id;
+    const abs = path.isAbsolute(f.filePath) ? f.filePath : path.join(rootPath, f.filePath);
+    const lineIdx = Math.max(0, f.line - 1);
+    const d = new vscode.Diagnostic(
+      new vscode.Range(lineIdx, 0, lineIdx, 200),
+      `[${f.ruleId}] ${f.message}`,
+      toDiagnosticSeverity(f.severity),
+    );
+    d.source = "SecPie Code";
+    d.code = f.ruleId;
     const list = grouped.get(abs) ?? [];
-    list.push(diag);
+    list.push(d);
     grouped.set(abs, list);
   }
   collection.clear();
@@ -45,134 +54,87 @@ function renderFindings(
   }
 }
 
-function openAgentWebview(context: vscode.ExtensionContext): void {
-  const panel = vscode.window.createWebviewPanel(
-    "secpieAgentPanel",
-    "SecPie Local Agents",
-    vscode.ViewColumn.Beside,
-    { enableScripts: true },
-  );
-  const nonce = String(Date.now());
-  panel.webview.html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';" />
-  <title>SecPie Local Agents</title>
-</head>
-<body style="font-family: system-ui; padding: 12px;">
-  <h3>SecPie Local Agents <small>(127.0.0.1 Only)</small></h3>
-  <select id="agent">
-    <option value="frontend-expert">frontend-expert</option>
-    <option value="ui-ux-agent">ui-ux-agent</option>
-    <option value="backend-expert">backend-expert</option>
-    <option value="architecture-agent">architecture-agent</option>
-  </select>
-  <textarea id="prompt" rows="4" style="width:100%; margin-top:8px;" placeholder="Ask a SecPie role agent..."></textarea>
-  <button id="send" style="margin-top:6px;">Run Agent (Scrubbed)</button>
-  <pre id="out" style="white-space: pre-wrap; margin-top:12px;"></pre>
-  <script nonce="${nonce}">
-    const vscode = acquireVsCodeApi();
-    document.getElementById('send').addEventListener('click', () => {
-      const agent_id = document.getElementById('agent').value;
-      const text = document.getElementById('prompt').value;
-      document.getElementById('out').textContent = 'Running locally...';
-      vscode.postMessage({ type: 'run', agent_id, text });
-    });
-    window.addEventListener('message', (event) => {
-      document.getElementById('out').textContent = JSON.stringify(event.data, null, 2);
-    });
-  </script>
-</body>
-</html>`;
-
-  panel.webview.onDidReceiveMessage(
-    async (msg: { type: string; agent_id: string; text: string }) => {
-      if (msg.type !== "run") {
-        return;
-      }
-      try {
-        const { client, repoId } = getClient();
-        const res = await client.request("POST", "/v1/agent/run", {
-          agent_id: msg.agent_id,
-          repo_id: repoId,
-          messages: [{ role: "user", content: msg.text }],
-        });
-        await panel.webview.postMessage(res);
-      } catch (err) {
-        await panel.webview.postMessage({ error: String(err) });
-      }
-    },
-    undefined,
-    context.subscriptions,
-  );
+function scanDocument(collection: vscode.DiagnosticCollection, doc: vscode.TextDocument): OfflineFinding[] {
+  const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? "";
+  const rel = root ? path.relative(root, doc.uri.fsPath).replace(/\\/g, "/") : path.basename(doc.uri.fsPath);
+  const findings = scanTextOffline(rel, doc.getText());
+  publishFindings(collection, root, findings, doc.uri);
+  return findings;
 }
 
 export function activate(context: vscode.ExtensionContext): void {
-  const diagnostics = vscode.languages.createDiagnosticCollection("secpie");
-  context.subscriptions.push(diagnostics);
+  const diagnostics = vscode.languages.createDiagnosticCollection("secpie-code");
+  const diffProvider = new SecPieDiffProvider();
+  const checkpoints = new CheckpointManager(diffProvider);
+  const sessions = new SessionStore(context.workspaceState);
+  const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 95);
+  statusBar.text = "SecPie Code";
+  statusBar.tooltip = "Open SecPie Code (Local Ollama Agent)";
+  statusBar.command = "secpie.focusChat";
+  statusBar.show();
 
-  const runScan = async (targetRel?: string) => {
-    const folder = vscode.workspace.workspaceFolders?.[0];
-    if (!folder) {
-      return;
-    }
-    try {
-      const { client, repoId } = getClient();
-      const res = await client.request<{ report: { findings: SecPieFinding[] } }>(
-        "POST",
-        "/v1/scan",
-        { repo_id: repoId, path: targetRel },
-      );
-      renderFindings(diagnostics, res.report.findings, folder.uri.fsPath);
-      vscode.window.showInformationMessage(
-        `SecPie scan complete: ${res.report.findings.length} finding(s).`,
-      );
-    } catch (err) {
-      vscode.window.showErrorMessage(`SecPie scan failed: ${String(err)}`);
-    }
-  };
+  const provider = new SecPieWebviewProvider(context, checkpoints, sessions, (text) => {
+    statusBar.text = text;
+  });
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("secpie.scanWorkspace", () => runScan(undefined)),
+    diagnostics,
+    diffProvider,
+    statusBar,
+    provider,
+    vscode.workspace.registerTextDocumentContentProvider(DIFF_SCHEME, diffProvider),
+    vscode.window.registerWebviewViewProvider(VIEW_ID, provider, {
+      webviewOptions: { retainContextWhenHidden: true },
+    }),
+    vscode.commands.registerCommand("secpie.focusChat", async () => {
+      provider.setActiveView("chat");
+      await vscode.commands.executeCommand(`${VIEW_ID}.focus`);
+    }),
+    vscode.commands.registerCommand("secpie.openInEditorTab", () => provider.openInEditorTab()),
+    vscode.commands.registerCommand("secpie.sendSelectionToChat", async () => {
+      const editor = vscode.window.activeTextEditor;
+      if (!editor) return;
+      const sel = editor.document.getText(editor.selection).trim();
+      const rel = vscode.workspace.asRelativePath(editor.document.uri);
+      provider.addSelectionChip(`@${rel}`, sel || editor.document.getText().slice(0, 4000));
+      await vscode.commands.executeCommand(`${VIEW_ID}.focus`);
+    }),
+    vscode.commands.registerCommand("secpie.openSetup", async () => {
+      provider.setActiveView("setup");
+      await vscode.commands.executeCommand(`${VIEW_ID}.focus`);
+    }),
+    vscode.commands.registerCommand("secpie.newSession", async () => {
+      await provider.newSession();
+      await vscode.commands.executeCommand(`${VIEW_ID}.focus`);
+    }),
+    vscode.commands.registerCommand("secpie.cyclePermissionMode", () => provider.cyclePermissionMode()),
+    vscode.commands.registerCommand("secpie.acceptAllEdits", () => provider.acceptAllEdits()),
+    vscode.commands.registerCommand("secpie.rejectAllEdits", () => provider.rejectAllEdits()),
+    vscode.commands.registerCommand("secpie.checkStatus", async () => {
+      await provider.refreshHardwareAndOllama();
+      void vscode.window.showInformationMessage("SecPie Code status refreshed.");
+    }),
     vscode.commands.registerCommand("secpie.scanFile", () => {
       const editor = vscode.window.activeTextEditor;
-      const folder = vscode.workspace.workspaceFolders?.[0];
-      if (!editor || !folder) {
-        return;
-      }
-      const rel = path.relative(folder.uri.fsPath, editor.document.uri.fsPath);
-      return runScan(rel);
+      if (!editor) return;
+      const findings = scanDocument(diagnostics, editor.document);
+      void vscode.window.showInformationMessage(`SecPie offline scan: ${findings.length} finding(s).`);
     }),
-    vscode.commands.registerCommand("secpie.indexWorkspace", async () => {
-      try {
-        const { client, repoId } = getClient();
-        const res = await client.request("POST", "/v1/index", { repo_id: repoId });
-        vscode.window.showInformationMessage(`SecPie index updated: ${JSON.stringify(res)}`);
-      } catch (err) {
-        vscode.window.showErrorMessage(`SecPie index failed: ${String(err)}`);
-      }
+    vscode.commands.registerCommand("secpie.scanWorkspace", () => {
+      const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+      if (!root) return;
+      const findings = scanWorkspaceOffline(root);
+      publishFindings(diagnostics, root, findings);
+      void vscode.window.showInformationMessage(`SecPie workspace scan: ${findings.length} finding(s).`);
     }),
-    vscode.commands.registerCommand("secpie.checkStatus", async () => {
-      try {
-        const { client } = getClient();
-        const res = await client.request("GET", "/v1/status/inference");
-        vscode.window.showInformationMessage(`SecPie status: ${JSON.stringify(res)}`);
-      } catch (err) {
-        vscode.window.showErrorMessage(`SecPie status failed: ${String(err)}`);
-      }
-    }),
-    vscode.commands.registerCommand("secpie.openAgentPanel", () => openAgentWebview(context)),
     vscode.workspace.onDidSaveTextDocument((doc) => {
       const autoScan = vscode.workspace.getConfiguration("secpie").get<boolean>("autoScanOnSave", true);
-      const folder = vscode.workspace.workspaceFolders?.[0];
-      if (!autoScan || !folder || !doc.uri.fsPath.startsWith(folder.uri.fsPath)) {
-        return;
-      }
-      const rel = path.relative(folder.uri.fsPath, doc.uri.fsPath);
-      void runScan(rel);
+      if (!autoScan) return;
+      scanDocument(diagnostics, doc);
     }),
   );
+
+  void provider.bootstrap();
 }
 
 export function deactivate(): void {}

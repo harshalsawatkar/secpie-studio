@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "secpie-studio/**"
+      - "secpie-clients/vscode-extension/**"
       - ".github/workflows/preview-pages.yml"
   workflow_dispatch:
 
@@ -32,21 +32,21 @@ jobs:
         with:
           node-version: 20
 
-      - name: Build static preview
-        working-directory: secpie-studio
+      - name: Build VS Code extension webview preview
+        working-directory: secpie-clients/vscode-extension
         run: |
           if [ -f package-lock.json ]; then
             npm ci
           else
             npm install
           fi
-          npm run build
-          cp dist/index.html dist/404.html
+          npm run compile:webview
+          cp out/webview/index.html out/webview/404.html
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: secpie-studio/dist
+          path: secpie-clients/vscode-extension/out/webview
 
       - name: Deploy to GitHub Pages
         id: deployment
