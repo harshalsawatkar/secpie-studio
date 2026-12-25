@@ -28,6 +28,7 @@ export interface AgentRunnerCallbacks {
   getKeepAliveSwap: () => boolean;
   getCapacity: () => HardwareCapacity | null;
   getDiagnosticsText: () => string;
+  isWorkspaceTrusted?: () => boolean;
   onStateChange: () => void;
   onStreamDelta: (messageId: string, delta: string, model: string) => void;
   onStreamEnd: (messageId: string, metrics?: ChatMetrics) => void;
@@ -49,28 +50,66 @@ function makeId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 10_000)}`;
 }
 
+function parseToolCallCandidate(raw: string): OllamaToolCall | null {
+  try {
+    const parsed = JSON.parse(raw) as {
+      name?: unknown;
+      tool?: unknown;
+      arguments?: unknown;
+      args?: unknown;
+      parameters?: unknown;
+    };
+    const name = typeof parsed.name === "string" ? parsed.name : typeof parsed.tool === "string" ? parsed.tool : "";
+    const rawArgs = parsed.arguments ?? parsed.args ?? parsed.parameters;
+    if (KNOWN_TOOLS.has(name) && rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs)) {
+      return { function: { name, arguments: rawArgs as Record<string, unknown> } };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function extractBalancedJsonObjects(text: string): string[] {
+  const blocks: string[] = [];
+  let depth = 0;
+  let start = -1;
+  let inStr = false;
+  let esc = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === "\\") esc = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') { inStr = true; continue; }
+    if (ch === "{") { if (depth === 0) start = i; depth += 1; }
+    else if (ch === "}" && depth > 0) {
+      depth -= 1;
+      if (depth === 0 && start >= 0) { blocks.push(text.slice(start, i + 1)); start = -1; }
+    }
+  }
+  return blocks;
+}
+
 function extractFallbackToolCalls(text: string): OllamaToolCall[] {
   const out: OllamaToolCall[] = [];
   const fenceRe = /```(?:json)?\s*([\s\S]*?)```/gi;
   let match: RegExpExecArray | null = fenceRe.exec(text);
   while (match !== null) {
-    try {
-      const parsed = JSON.parse(match[1] ?? "") as {
-        name?: unknown;
-        tool?: unknown;
-        arguments?: unknown;
-        args?: unknown;
-      };
-      const name = typeof parsed.name === "string" ? parsed.name : typeof parsed.tool === "string" ? parsed.tool : "";
-      const rawArgs = parsed.arguments ?? parsed.args;
-      if (KNOWN_TOOLS.has(name) && rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs)) {
-        out.push({ function: { name, arguments: rawArgs as Record<string, unknown> } });
-      }
-    } catch {
-      match = fenceRe.exec(text);
-      continue;
-    }
+    const parsed = parseToolCallCandidate(match[1] ?? "");
+    if (parsed) out.push(parsed);
     match = fenceRe.exec(text);
+  }
+  if (out.length > 0) return out;
+  const trimmed = text.trim();
+  const direct = trimmed.startsWith("{") ? parseToolCallCandidate(trimmed) : null;
+  if (direct) return [direct];
+  for (const candidate of extractBalancedJsonObjects(text)) {
+    const parsed = parseToolCallCandidate(candidate);
+    if (parsed) out.push(parsed);
   }
   return out;
 }
@@ -144,7 +183,7 @@ export class AgentRunner {
       `Workspace root: ${root || "(none)"}. Current permission mode: ${mode}.`,
       mode === "plan"
         ? "Plan mode: do NOT modify files. Inspect the workspace with read-only tools and present a clear step-by-step plan."
-        : "Use the provided tools carefully. Keep edits minimal, safe, and free of security vulnerabilities.",
+        : "Use the provided tools carefully. Keep edits minimal, safe, and free of security vulnerabilities. All tool paths are relative to the workspace root (use \"\" for root, never repeat the root folder name).",
       instructions,
       chipBlock,
     ].filter(Boolean).join("\n\n");
@@ -320,6 +359,33 @@ export class AgentRunner {
     }
   }
 
+  private async callStreamWithToolFallback(
+    chosenModel: string,
+    apiMsgs: OllamaApiMessage[],
+    tools: typeof AGENT_TOOL_SCHEMAS,
+    assistantMsg: ChatMessage,
+  ) {
+    const baseOpts = {
+      baseUrl: this.cb.getBaseUrl(),
+      model: chosenModel,
+      messages: apiMsgs,
+      numCtx: this.cb.getNumCtx(),
+      signal: this.abortCtrl?.signal,
+      onDelta: (delta: string) => { assistantMsg.content += delta; this.cb.onStreamDelta(assistantMsg.id, delta, chosenModel); },
+    };
+    try {
+      return await OllamaClient.streamChat({
+        ...baseOpts,
+        tools: tools.length > 0 ? (tools as unknown as Record<string, unknown>[]) : undefined,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!/does not support tools/i.test(msg)) throw err;
+      this.cb.onNotice("info", `${chosenModel} does not support native tools; using JSON fallback.`);
+      return OllamaClient.streamChat(baseOpts);
+    }
+  }
+
   private async executeLoop(
     root: string,
     chosenModel: string,
@@ -331,12 +397,7 @@ export class AgentRunner {
   ): Promise<ChatMetrics | undefined> {
     let finalMetrics: ChatMetrics | undefined;
     for (let step = 0; step < 8 && !this.abortCtrl?.signal.aborted; step += 1) {
-      const res = await OllamaClient.streamChat({
-        baseUrl: this.cb.getBaseUrl(), model: chosenModel, messages: apiMsgs,
-        tools: tools as unknown as Record<string, unknown>[], numCtx: this.cb.getNumCtx(),
-        signal: this.abortCtrl?.signal,
-        onDelta: (delta) => { assistantMsg.content += delta; this.cb.onStreamDelta(assistantMsg.id, delta, chosenModel); },
-      });
+      const res = await this.callStreamWithToolFallback(chosenModel, apiMsgs, tools, assistantMsg);
       finalMetrics = res.metrics;
       const calls = res.toolCalls.length > 0 ? res.toolCalls : extractFallbackToolCalls(res.content);
       if (calls.length === 0) break;
@@ -344,10 +405,21 @@ export class AgentRunner {
       for (const call of calls) {
         const rec: ToolCallRecord = { id: makeId("tc"), name: call.function.name, args: call.function.arguments, state: "running" };
         assistantMsg.toolCalls = [...(assistantMsg.toolCalls ?? []), rec];
+        const trusted = this.cb.isWorkspaceTrusted ? this.cb.isWorkspaceTrusted() : true;
+        if (!trusted && (WRITE_TOOLS.has(rec.name) || CMD_TOOLS.has(rec.name))) {
+          rec.state = "rejected";
+          rec.output = "Blocked in Restricted Mode. Trust this workspace in VS Code to allow file edits or terminal commands.";
+          this.cb.onNotice("warning", rec.output);
+          apiMsgs.push({ role: "tool", content: rec.output });
+          this.cb.onStateChange();
+          continue;
+        }
         if (this.requiresApproval(rec.name, mode)) {
           if (mode === "plan") { rec.state = "rejected"; rec.output = "Blocked in Plan mode (read-only)."; this.cb.onStateChange(); continue; }
-          rec.state = "pending_approval"; this.cb.onStateChange();
-          const decision = await this.waitForApproval(rec.id);
+          rec.state = "pending_approval";
+          const approvalPromise = this.waitForApproval(rec.id);
+          this.cb.onStateChange();
+          const decision = await approvalPromise;
           if (decision === "reject") { rec.state = "rejected"; rec.approved = false; rec.output = "Rejected by user."; apiMsgs.push({ role: "tool", content: rec.output }); this.cb.onStateChange(); continue; }
           rec.approved = true; rec.state = "running";
         }

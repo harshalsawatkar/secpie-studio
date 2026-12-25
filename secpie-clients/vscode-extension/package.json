@@ -9,7 +9,13 @@
     "vscode": "^1.90.0"
   },
   "categories": ["AI", "Other"],
-  "activationEvents": ["onStartupFinished"],
+  "activationEvents": ["onStartupFinished", "onView:secpie.chatView"],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "System specs, Ollama setup, and read-only chat work in restricted mode; file edits and terminal commands require a trusted workspace."
+    }
+  },
   "main": "./out/extension.js",
   "contributes": {
     "viewsContainers": {

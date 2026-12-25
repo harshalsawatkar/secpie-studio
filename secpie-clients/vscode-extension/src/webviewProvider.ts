@@ -67,6 +67,7 @@ export class SecPieWebviewProvider implements vscode.WebviewViewProvider {
       getKeepAliveSwap: () => vscode.workspace.getConfiguration("secpie").get<boolean>("keepAliveSwap", true),
       getCapacity: () => (this.hardware ? computeHardwareCapacity(this.hardware) : null),
       getDiagnosticsText: () => this.collectDiagnosticsText(),
+      isWorkspaceTrusted: () => vscode.workspace.isTrusted,
       onStateChange: () => this.broadcastState(),
       onStreamDelta: (messageId, delta, model) => this.post({ type: "streamDelta", messageId, delta, model }),
       onStreamEnd: (messageId, metrics) => this.post({ type: "streamEnd", messageId, metrics }),
@@ -74,7 +75,7 @@ export class SecPieWebviewProvider implements vscode.WebviewViewProvider {
       onMessagesUpdated: async (msgs) => {
         this.currentSession.messages = msgs;
         this.currentSession.model = this.activeModel;
-        await this.sessions.saveSession(this.currentSession);
+        this.currentSession = await this.sessions.saveSession(this.currentSession);
         this.broadcastState();
       },
       onPermissionModeChanged: (mode) => { this.permissionMode = mode; this.broadcastState(); },
@@ -127,6 +128,7 @@ export class SecPieWebviewProvider implements vscode.WebviewViewProvider {
     }
     const raw = fs.readFileSync(indexPath, "utf8");
     const rewritten = raw
+      .replace(/\s+crossorigin(?:="[^"]*")?/gi, "")
       .replace(/(src|href)="\.\/([^"]+)"/g, (_m, attr: string, rel: string) => `${attr}="${webview.asWebviewUri(vscode.Uri.joinPath(webRoot, rel)).toString()}"`)
       .replace(/<script\b(?![^>]*nonce=)/g, `<script nonce="${nonce}"`)
       .replace("<head>", `<head><meta http-equiv="Content-Security-Policy" content="${csp}" />`);
@@ -279,7 +281,18 @@ export class SecPieWebviewProvider implements vscode.WebviewViewProvider {
         break;
       case "selectModels": this.codingModel = msg.codingModel; this.reasoningModel = msg.reasoningModel; this.activeModel = msg.activeModel; this.broadcastState(); break;
       case "setPermissionMode": this.permissionMode = msg.mode; this.broadcastState(); break;
-      case "sendMessage": await this.runner.runPrompt(msg.text, this.currentSession.messages, this.permissionMode, { codingModel: this.codingModel, reasoningModel: this.reasoningModel, activeModel: this.activeModel }, msg.chips); break;
+      case "sendMessage": {
+        const trimmed = msg.text.trim();
+        if (trimmed.startsWith("/")) {
+          const spaceIdx = trimmed.indexOf(" ");
+          const cmd = spaceIdx >= 0 ? trimmed.slice(0, spaceIdx) : trimmed;
+          const args = spaceIdx >= 0 ? trimmed.slice(spaceIdx + 1) : "";
+          const handled = await this.runner.handleSlashCommand(cmd, args, this.currentSession.messages, this.permissionMode, { codingModel: this.codingModel, reasoningModel: this.reasoningModel, activeModel: this.activeModel }, msg.chips);
+          if (handled) break;
+        }
+        await this.runner.runPrompt(msg.text, this.currentSession.messages, this.permissionMode, { codingModel: this.codingModel, reasoningModel: this.reasoningModel, activeModel: this.activeModel }, msg.chips);
+        break;
+      }
       case "stopGeneration": this.runner.stop(); break;
       case "approveToolCall": {
         const tc = this.currentSession.messages.flatMap((m) => m.toolCalls ?? []).find((t) => t.id === msg.callId);
@@ -291,7 +304,7 @@ export class SecPieWebviewProvider implements vscode.WebviewViewProvider {
         if (plan) { plan.planApproved = true; await this.runner.runPrompt("Execute the approved plan carefully.", this.currentSession.messages, "auto-edit", { codingModel: this.codingModel, reasoningModel: this.reasoningModel, activeModel: this.activeModel }, this.contextChips); }
         break;
       }
-      case "openDiff": { const edit = await this.checkpoints.openDiff(root, msg.relPath); if (edit) this.post({ type: "diffPreview", edit }); break; }
+      case "openDiff": { await this.checkpoints.openDiff(root, msg.relPath); break; }
       case "keepFile": this.checkpoints.keepFile(msg.relPath); this.broadcastState(); break;
       case "revertFile": this.checkpoints.revertFile(root, msg.relPath); this.broadcastState(); break;
       case "acceptAllEdits": this.acceptAllEdits(); break;

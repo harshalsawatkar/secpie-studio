@@ -57,13 +57,14 @@ export class SessionStore {
     return session;
   }
 
-  public async saveSession(session: StoredSession): Promise<void> {
+  public async saveSession(session: StoredSession): Promise<StoredSession> {
     const title = session.title === "New session"
       ? session.messages.find((m) => m.role === "user")?.content.trim().slice(0, 48) || "New session"
       : session.title;
     const next: StoredSession = { ...session, title, updatedAt: new Date().toISOString() };
     const others = this.readAll().filter((s) => s.id !== session.id);
     await this.writeAll([next, ...others]);
+    return next;
   }
 
   public async deleteSession(sessionId: string): Promise<void> {

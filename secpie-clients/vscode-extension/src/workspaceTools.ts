@@ -31,8 +31,13 @@ export interface OllamaToolSchema {
 }
 
 const BIDI_REGEX = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\u{E0000}-\u{E007F}]/gu;
-const SKIP_DIRS = new Set(["node_modules", ".git", "out", "dist", "target", ".next", "test-results"]);
+const SKIP_DIRS = new Set(["node_modules", ".git", "out", "dist", "target", ".next", "test-results", ".venv", "venv", "__pycache__", "coverage", ".cache"]);
+const SECRET_FILE_RE = /(?:^|\/)(?:\.env(?:\.(?!example$|sample$)[^/]+)?|id_rsa|id_ed25519|.*\.pem|.*\.key|.*\.dpapi)$/i;
 const MAX_OUTPUT_CHARS = 12_000;
+
+function isSensitiveRelPath(relPath: string): boolean {
+  return SECRET_FILE_RE.test(relPath.replace(/\\/g, "/"));
+}
 
 export const AGENT_TOOL_SCHEMAS: OllamaToolSchema[] = [
   {
@@ -262,7 +267,10 @@ export function listWorkspaceFiles(root: string, subdir = "", maxFiles = 250): s
       if (entry.isSymbolicLink() || SKIP_DIRS.has(entry.name)) continue;
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) walk(full);
-      else if (entry.isFile()) results.push(path.relative(rootReal, full).replace(/\\/g, "/"));
+      else if (entry.isFile()) {
+        const rel = path.relative(rootReal, full).replace(/\\/g, "/");
+        if (!isSensitiveRelPath(rel)) results.push(rel);
+      }
     }
   };
   walk(startDir);
@@ -270,6 +278,9 @@ export function listWorkspaceFiles(root: string, subdir = "", maxFiles = 250): s
 }
 
 export function readWorkspaceFile(root: string, relPath: string): string {
+  if (isSensitiveRelPath(relPath)) {
+    throw new Error(`Reading sensitive credential file is blocked: ${relPath}`);
+  }
   const full = canonicalJail(root, relPath);
   const text = fs.readFileSync(full, "utf8");
   return text.length > MAX_OUTPUT_CHARS ? `${text.slice(0, MAX_OUTPUT_CHARS)}\n...[truncated]` : text;
