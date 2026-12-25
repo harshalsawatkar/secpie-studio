@@ -1,6 +1,7 @@
 import type {
   ExtensionStateSnapshot,
   ModelCompatibilityItem,
+  ModelProfileMode,
   ReadinessCheckItem,
 } from "../types";
 
@@ -13,7 +14,16 @@ interface SetupModelsViewProps {
   onRunOllamaInstaller: () => void;
   onStartOllama: () => void;
   onPullModel: (tag: string) => void;
-  onSelectModels: (codingModel: string, reasoningModel: string, activeModel: string) => void;
+  onSelectModels: (
+    codingModel: string,
+    reasoningModel: string,
+    activeModel: string,
+    approverModel?: string,
+    visionModel?: string,
+    embeddingModel?: string,
+  ) => void;
+  onSetModelProfile: (profile: ModelProfileMode) => void;
+  onRebuildContextIndex: () => void;
   onOpenFolder: () => void;
 }
 
@@ -38,9 +48,7 @@ function OllamaActionBanner({ state, p }: { state: ExtensionStateSnapshot; p: Se
 
   return (
     <div className="card" data-testid="ollama-setup-banner">
-      <div className="row-between">
-        <strong>{installed ? "Ollama is stopped" : installerReady ? "Installer found in Downloads" : "Install Ollama (Local AI Engine)"}</strong>
-      </div>
+      <strong>{installed ? "Ollama is stopped" : installerReady ? "Installer found in Downloads" : "Install Ollama (Local AI Engine)"}</strong>
       <p className="muted text-xs">
         {installed
           ? "Start the local Ollama daemon on 127.0.0.1:11434 to run private coding sessions."
@@ -51,54 +59,59 @@ function OllamaActionBanner({ state, p }: { state: ExtensionStateSnapshot; p: Se
       {!installed && state.watchingOllama && !installerReady && (
         <div className="watcher-row" data-testid="ollama-download-watcher" role="status">
           <span>Waiting for OllamaSetup.exe — checking automatically...</span>
-          <button type="button" className="btn btn-ghost btn-sm" data-testid="btn-check-ollama-install" onClick={p.onCheckOllamaInstall}>
-            Check Now
-          </button>
+          <button type="button" className="btn btn-ghost btn-sm" data-testid="btn-check-ollama-install" onClick={p.onCheckOllamaInstall}>Check Now</button>
         </div>
       )}
       <div className="row">
         {installed ? (
-          <button type="button" className="btn btn-primary btn-sm" data-testid="btn-start-ollama" onClick={p.onStartOllama}>
-            Start Ollama
-          </button>
+          <button type="button" className="btn btn-primary btn-sm" data-testid="btn-start-ollama" onClick={p.onStartOllama}>Start Ollama</button>
         ) : installerReady ? (
-          <button type="button" className="btn btn-primary btn-sm" data-testid="btn-run-ollama-installer" onClick={p.onRunOllamaInstaller}>
-            Run Installer
-          </button>
+          <button type="button" className="btn btn-primary btn-sm" data-testid="btn-run-ollama-installer" onClick={p.onRunOllamaInstaller}>Run Installer</button>
         ) : (
-          <button type="button" className="btn btn-primary btn-sm" data-testid="btn-download-ollama" onClick={p.onDownloadOllama}>
-            Download Ollama
-          </button>
+          <button type="button" className="btn btn-primary btn-sm" data-testid="btn-download-ollama" onClick={p.onDownloadOllama}>Download Ollama</button>
         )}
-        <button type="button" className="btn btn-ghost btn-sm" onClick={installed ? p.onRefreshOllama : p.onCheckOllamaInstall}>
-          Re-check
-        </button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={installed ? p.onRefreshOllama : p.onCheckOllamaInstall}>Re-check</button>
       </div>
     </div>
   );
 }
 
-function ModelCompatRow({
-  model,
-  canInstall,
-  busy,
-  activeModel,
-  onPull,
-  onSelect,
-}: {
-  model: ModelCompatibilityItem;
-  canInstall: boolean;
-  busy: boolean;
-  activeModel: string;
-  onPull: () => void;
-  onSelect: () => void;
+function ProfileToggleBar({ profile, onChange }: { profile: ModelProfileMode; onChange: (next: ModelProfileMode) => void }) {
+  return (
+    <div className="profile-toggle" role="group" aria-label="Compliance Profile">
+      <button
+        type="button"
+        data-testid="profile-mode-efficiency"
+        className={`profile-btn ${profile === "efficiency" ? "is-active" : ""}`}
+        aria-pressed={profile === "efficiency"}
+        onClick={() => onChange("efficiency")}
+      >
+        Profile A: Efficiency
+      </button>
+      <button
+        type="button"
+        data-testid="profile-mode-non-chinese"
+        className={`profile-btn ${profile === "non-chinese" ? "is-active" : ""}`}
+        aria-pressed={profile === "non-chinese"}
+        onClick={() => onChange("non-chinese")}
+      >
+        Profile B: Non-Chinese
+      </button>
+    </div>
+  );
+}
+
+function ModelCompatRow({ model, canInstall, busy, activeModel, onPull, onSelect }: {
+  model: ModelCompatibilityItem; canInstall: boolean; busy: boolean; activeModel: string; onPull: () => void; onSelect: () => void;
 }) {
+  const pillCls = model.fitLevel === "recommended" ? "pill-ok" : model.fitLevel === "fits_vram" ? "pill-accent" : model.fitLevel === "partial_offload" ? "pill-warn" : "pill-err";
   return (
     <div className="model-row" data-testid={`model-row-${model.tag}`}>
       <div className="model-meta">
-        <div className="model-title-line">
+        <div className="row">
           <strong className="text-xs">{model.displayName}</strong>
-          <span className={`pill ${model.fitLevel === "recommended" ? "pill-ok" : model.fitLevel === "fits_vram" ? "pill-accent" : model.fitLevel === "partial_offload" ? "pill-warn" : "pill-err"}`}>{model.fitLabel}</span>
+          <span className={`pill ${pillCls}`}>{model.fitLabel}</span>
+          {model.profileGroup === "non-chinese" && <span className="pill">non-chinese</span>}
           {model.installed && <span className="pill pill-ok">Installed</span>}
         </div>
         <div className="muted text-xs mono">{model.tag} · {model.weightGb.toFixed(1)} GB · {model.role}</div>
@@ -109,13 +122,7 @@ function ModelCompatRow({
           {activeModel === model.tag ? "Active" : "Use"}
         </button>
       ) : (
-        <button
-          type="button"
-          className="btn btn-ghost btn-sm"
-          data-testid={`install-model-${model.tag}`}
-          disabled={!canInstall}
-          onClick={onPull}
-        >
+        <button type="button" className="btn btn-ghost btn-sm" data-testid={`install-model-${model.tag}`} disabled={!canInstall} onClick={onPull}>
           {busy ? "Installing..." : "Install & Run"}
         </button>
       )}
@@ -124,24 +131,53 @@ function ModelCompatRow({
 }
 
 function RoleModelSlotsCard({ state, onSelectModels }: { state: ExtensionStateSnapshot; onSelectModels: SetupModelsViewProps["onSelectModels"] }) {
-  const installedModels = state.ollamaStatus?.installedModels ?? [];
-  if (installedModels.length === 0) return null;
+  const installed = state.ollamaStatus?.installedModels ?? [];
+  if (installed.length === 0) return null;
+  const setSlot = (patch: Partial<{ coding: string; reasoning: string; active: string; approver: string; vision: string; embedding: string }>) => {
+    onSelectModels(
+      patch.coding ?? state.codingModel,
+      patch.reasoning ?? state.reasoningModel,
+      patch.active ?? state.activeModel,
+      patch.approver ?? state.approverModel,
+      patch.vision ?? state.visionModel,
+      patch.embedding ?? state.embeddingModel,
+    );
+  };
+  const rows: { label: string; value: string; optional?: boolean; testId: string; onPick: (v: string) => void }[] = [
+    { label: "Coding", value: state.codingModel, testId: "slot-coding", onPick: (v) => setSlot({ coding: v, active: v }) },
+    { label: "Reviewer", value: state.reasoningModel, testId: "slot-reviewer", onPick: (v) => setSlot({ reasoning: v }) },
+    { label: "Approver", value: state.approverModel, optional: true, testId: "slot-approver", onPick: (v) => setSlot({ approver: v }) },
+    { label: "Vision", value: state.visionModel, optional: true, testId: "slot-vision", onPick: (v) => setSlot({ vision: v }) },
+    { label: "Embedding", value: state.embeddingModel, optional: true, testId: "slot-embedding", onPick: (v) => setSlot({ embedding: v }) },
+  ];
   return (
     <section className="card">
       <strong className="text-xs">Role Model Slots</strong>
       <div className="stack">
-        <label className="row-between text-xs">
-          <span className="muted">Coding Model</span>
-          <select className="select" value={state.codingModel} onChange={(e) => { const v = (e.currentTarget as HTMLSelectElement).value; onSelectModels(v, state.reasoningModel, v); }}>
-            {installedModels.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
-          </select>
-        </label>
-        <label className="row-between text-xs">
-          <span className="muted">Reasoning Model</span>
-          <select className="select" value={state.reasoningModel} onChange={(e) => onSelectModels(state.codingModel, (e.currentTarget as HTMLSelectElement).value, state.activeModel)}>
-            {installedModels.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
-          </select>
-        </label>
+        {rows.map((r) => (
+          <label key={r.label} className="row-between text-xs">
+            <span className="muted">{r.label}</span>
+            <select className="select" data-testid={r.testId} value={r.value} onChange={(e) => r.onPick((e.currentTarget as HTMLSelectElement).value)}>
+              {r.optional && <option value="">(None)</option>}
+              {installed.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
+            </select>
+          </label>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function ContextIndexCard({ state, onRebuild }: { state: ExtensionStateSnapshot; onRebuild: () => void }) {
+  const idx = state.contextIndex;
+  return (
+    <section className="card" data-testid="context-index-card">
+      <div className="row-between">
+        <strong className="text-xs">Hybrid Context &amp; ADR Index</strong>
+        <button type="button" className="btn btn-ghost btn-sm" data-testid="btn-rebuild-index" onClick={onRebuild}>Reindex</button>
+      </div>
+      <div className="muted text-xs mono">
+        {idx.indexedFiles} files · {idx.totalChunks} chunks · {idx.adrCount} ADRs · {idx.semanticEnabled ? "Semantic + BM25" : "BM25"}
       </div>
     </section>
   );
@@ -184,8 +220,8 @@ function CapacityCard({ state, onRefresh }: { state: ExtensionStateSnapshot; onR
       </div>
       <div className="muted text-xs">{cap?.gpuLabel ?? "Probing GPU VRAM, CPU threads, and RAM"}</div>
       {cap && (
-        <div className="capacity-bar-wrap">
-          <div className="capacity-bar-head text-xs">
+        <div className="stack">
+          <div className="row-between text-xs">
             <span>{cap.hasDiscreteGpu ? "Usable VRAM budget" : "Usable system RAM"}</span>
             <strong>{cap.hasDiscreteGpu ? `${cap.usableVramGb.toFixed(1)} / ${cap.vramTotalGb.toFixed(1)} GB` : `${cap.usableRamGb.toFixed(1)} / ${cap.totalRamGb.toFixed(1)} GB`}</strong>
           </div>
@@ -199,12 +235,13 @@ function CapacityCard({ state, onRefresh }: { state: ExtensionStateSnapshot; onR
 
 export function SetupModelsView(p: SetupModelsViewProps) {
   const { state } = p;
-  const installedModels = state.ollamaStatus?.installedModels ?? [];
+  const installed = state.ollamaStatus?.installedModels ?? [];
   const running = Boolean(state.ollamaStatus?.running);
   const pct = state.pullProgress ? Math.max(0, Math.min(100, Math.round(state.pullProgress.percent))) : 0;
 
   return (
     <div className="setup-panel" data-testid="setup-models-view">
+      <ProfileToggleBar profile={state.modelProfile} onChange={p.onSetModelProfile} />
       <CapacityCard state={state} onRefresh={p.onRefreshHardware} />
       <OllamaActionBanner state={state} p={p} />
       <ReadinessChecklistCard state={state} p={p} />
@@ -214,12 +251,13 @@ export function SetupModelsView(p: SetupModelsViewProps) {
             <strong className="mono">{state.pullProgress?.modelTag ?? state.busyModelTag}</strong>
             <span className="muted">{state.pullProgress?.status ?? "Downloading..."} ({pct}%)</span>
           </div>
-          <div className="bar-track"><div className="bar-fill is-ok" style={{ width: `${pct}%` }} /></div>
+          <div className="bar-track"><div className="bar-fill bar-ok" style={{ width: `${pct}%` }} /></div>
         </section>
       )}
       <RoleModelSlotsCard state={state} onSelectModels={p.onSelectModels} />
+      <ContextIndexCard state={state} onRebuild={p.onRebuildContextIndex} />
       <section className="card" data-testid="model-compat-list">
-        <strong className="text-xs">Model Compatibility ({installedModels.length} installed)</strong>
+        <strong className="text-xs">Model Compatibility ({installed.length} installed)</strong>
         {state.models.map((m) => (
           <ModelCompatRow
             key={m.tag} model={m} canInstall={running && !state.busyModelTag}

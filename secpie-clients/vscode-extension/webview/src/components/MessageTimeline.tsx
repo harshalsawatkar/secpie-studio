@@ -91,6 +91,9 @@ function MessageCard({ msg, p }: { msg: ChatMessage; p: MessageTimelineProps }) 
           {msg.role === "user" && msg.redactedCount !== undefined && msg.redactedCount > 0 && (
             <span className="pill pill-warn" data-testid="msg-redacted-pill">{msg.redactedCount} redacted</span>
           )}
+          {msg.role === "user" && msg.imageNames?.map((name, i) => (
+            <span key={`${name}-${i}`} className="pill mono" data-testid="msg-image-pill">[img] {name}</span>
+          ))}
         </span>
         <div className="msg-actions">
           <button type="button" className="btn btn-ghost btn-sm" onClick={copyMsg} title="Copy message">

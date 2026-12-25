@@ -1,5 +1,24 @@
 export type PermissionMode = "ask" | "auto-edit" | "plan" | "bypass";
 
+export type ModelProfileMode = "efficiency" | "non-chinese";
+
+export interface ImageAttachment {
+  id: string;
+  name: string;
+  mimeType: "image/png" | "image/jpeg" | "image/webp";
+  base64: string;
+  bytes: number;
+}
+
+export interface ContextIndexSummary {
+  indexedFiles: number;
+  totalChunks: number;
+  adrCount: number;
+  semanticEnabled: boolean;
+  embeddingModel: string | null;
+  updatedAt: string | null;
+}
+
 export type AgentRoleId = "auto" | "frontend-expert" | "ui-ux-agent" | "backend-expert" | "architecture-agent";
 
 export interface AgentSpecSummary {
@@ -71,6 +90,8 @@ export interface HardwareCapacity {
   maxModelLabel: string;
   recommendedCodingTag: string;
   recommendedReasoningTag: string;
+  recommendedVisionTag: string;
+  recommendedEmbeddingTag: string;
   swapNote: string;
 }
 
@@ -86,7 +107,8 @@ export interface OllamaModelInfo {
 export interface ModelCompatibilityItem {
   tag: string;
   displayName: string;
-  role: "coding" | "reasoning" | "embedding";
+  role: "coding" | "reasoning" | "vision" | "embedding";
+  profileGroup: "efficiency" | "non-chinese" | "both";
   weightGb: number;
   minMemoryGb: number;
   recommendedCtx: number;
@@ -161,6 +183,7 @@ export interface ChatMessage {
   planApproved?: boolean;
   agentId?: AgentRoleId;
   redactedCount?: number;
+  imageNames?: string[];
   metrics?: {
     ttftMs: number;
     tokensPerSec: number;
@@ -245,6 +268,11 @@ export interface ExtensionStateSnapshot {
   agents: AgentSpecSummary[];
   contextReview: ContextReviewState;
   provenance: ProvenanceSummary;
+  modelProfile: ModelProfileMode;
+  approverModel: string;
+  visionModel: string;
+  embeddingModel: string;
+  contextIndex: ContextIndexSummary;
 }
 
 export type WebviewToHostMessage =
@@ -256,9 +284,17 @@ export type WebviewToHostMessage =
   | { type: "runOllamaInstaller" }
   | { type: "startOllama" }
   | { type: "pullModel"; tag: string }
-  | { type: "selectModels"; codingModel: string; reasoningModel: string; activeModel: string }
+  | {
+      type: "selectModels";
+      codingModel: string;
+      reasoningModel: string;
+      activeModel: string;
+      approverModel?: string;
+      visionModel?: string;
+      embeddingModel?: string;
+    }
   | { type: "setPermissionMode"; mode: PermissionMode }
-  | { type: "sendMessage"; text: string; chips: ContextChip[] }
+  | { type: "sendMessage"; text: string; chips: ContextChip[]; images?: ImageAttachment[] }
   | { type: "stopGeneration" }
   | { type: "approveToolCall"; callId: string; remember?: boolean }
   | { type: "rejectToolCall"; callId: string }
@@ -284,7 +320,9 @@ export type WebviewToHostMessage =
   | { type: "selectAgent"; agentId: AgentRoleId }
   | { type: "toggleContextItem"; itemId: string; included: boolean }
   | { type: "importRules" }
-  | { type: "exportAudit" };
+  | { type: "exportAudit" }
+  | { type: "setModelProfile"; profile: ModelProfileMode }
+  | { type: "rebuildContextIndex" };
 
 export type HostToWebviewMessage =
   | { type: "stateSnapshot"; state: ExtensionStateSnapshot }

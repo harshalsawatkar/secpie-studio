@@ -19,6 +19,8 @@ const INITIAL_STATE: ExtensionStateSnapshot = {
   activeAgentId: "auto", agents: [],
   contextReview: { items: [], totalTokensEst: 0, totalRedactions: 0, activeAgentId: "auto" },
   provenance: { totalEntries: 0, totalRedactions: 0, totalFindingsCaught: 0, recentEntries: [] },
+  modelProfile: "efficiency", approverModel: "", visionModel: "", embeddingModel: "",
+  contextIndex: { indexedFiles: 0, totalChunks: 0, adrCount: 0, semanticEnabled: false, embeddingModel: null, updatedAt: null },
 };
 
 function HistoryView({ state, onLoad, onDelete, onRewind }: {
@@ -138,7 +140,7 @@ function ChatPane({ state, mentions }: { state: ExtensionStateSnapshot; mentions
         onToggleContextItem={(itemId, included) => postToHost({ type: "toggleContextItem", itemId, included })}
         onImportRules={() => postToHost({ type: "importRules" })}
         onChangeModel={(tag) => postToHost({ type: "selectModels", codingModel: tag, reasoningModel: state.reasoningModel || tag, activeModel: tag })}
-        onSend={(text, chips) => postToHost({ type: "sendMessage", text, chips })}
+        onSend={(text, chips, images) => postToHost({ type: "sendMessage", text, chips, images })}
         onStop={() => postToHost({ type: "stopGeneration" })}
         onRunSlash={(command, args) => postToHost({ type: "runSlashCommand", command, args })}
         onSearchMentions={(query) => postToHost({ type: "searchMentions", query })}
@@ -159,7 +161,11 @@ function SetupPane({ state }: { state: ExtensionStateSnapshot }) {
       onRunOllamaInstaller={() => postToHost({ type: "runOllamaInstaller" })}
       onStartOllama={() => postToHost({ type: "startOllama" })}
       onPullModel={(tag) => postToHost({ type: "pullModel", tag })}
-      onSelectModels={(codingModel, reasoningModel, activeModel) => postToHost({ type: "selectModels", codingModel, reasoningModel, activeModel })}
+      onSelectModels={(codingModel, reasoningModel, activeModel, approverModel, visionModel, embeddingModel) =>
+        postToHost({ type: "selectModels", codingModel, reasoningModel, activeModel, approverModel, visionModel, embeddingModel })
+      }
+      onSetModelProfile={(profile) => postToHost({ type: "setModelProfile", profile })}
+      onRebuildContextIndex={() => postToHost({ type: "rebuildContextIndex" })}
       onOpenFolder={() => postToHost({ type: "openFolder" })}
     />
   );

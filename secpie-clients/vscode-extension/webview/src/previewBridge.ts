@@ -1,8 +1,8 @@
 import type {
   AgentRoleId, AgentSpecSummary, ChatMessage, CheckpointSummary, ContextChip,
-  ContextReviewItem, ExtensionStateSnapshot, HardwareCapacity, HardwareReport,
-  HostToWebviewMessage, ModelCompatibilityItem, ModelFitLevel, OllamaInstallProbe,
-  OllamaModelInfo, OllamaStatus, PendingFileEdit, PermissionMode, PreviewScenario,
+  ContextIndexSummary, ContextReviewItem, ExtensionStateSnapshot, HardwareCapacity, HardwareReport,
+  HostToWebviewMessage, ImageAttachment, ModelCompatibilityItem, ModelFitLevel, ModelProfileMode,
+  OllamaInstallProbe, OllamaModelInfo, OllamaStatus, PendingFileEdit, PermissionMode, PreviewScenario,
   ProvenanceSummary, PullProgress, ReadinessCheckItem, SessionSummary,
   ToolCallRecord, WebviewToHostMessage,
 } from "./types";
@@ -12,15 +12,21 @@ const listeners = new Set<Listener>();
 const timers = new Set<ReturnType<typeof setTimeout>>();
 
 const CATALOG = [
-  { tag: "qwen3:1.7b", displayName: "Qwen 3 1.7B", role: "coding" as const, weightGb: 1.4, minMemoryGb: 4, recommendedCtx: 8192, quantization: "Q4_K_M", notes: "Ultra-fast local assistant for CPU laptops." },
-  { tag: "qwen2.5-coder:3b", displayName: "Qwen 2.5 Coder 3B", role: "coding" as const, weightGb: 2.0, minMemoryGb: 5, recommendedCtx: 8192, quantization: "Q4_K_M", notes: "Lightweight coding model for 8-16 GB laptops." },
-  { tag: "qwen2.5-coder:7b", displayName: "Qwen 2.5 Coder 7B", role: "coding" as const, weightGb: 4.7, minMemoryGb: 7, recommendedCtx: 8192, quantization: "Q4_K_M", notes: "Balanced local coding default." },
-  { tag: "qwen3:8b", displayName: "Qwen 3 8B", role: "reasoning" as const, weightGb: 5.2, minMemoryGb: 8, recommendedCtx: 8192, quantization: "Q4_K_M", notes: "Strong general reasoning and planning." },
-  { tag: "deepseek-r1:8b", displayName: "DeepSeek-R1 8B", role: "reasoning" as const, weightGb: 4.9, minMemoryGb: 8, recommendedCtx: 8192, quantization: "Q4_K_M", notes: "Security audits and step-by-step plans." },
-  { tag: "qwen2.5-coder:14b", displayName: "Qwen 2.5 Coder 14B", role: "coding" as const, weightGb: 9.0, minMemoryGb: 12, recommendedCtx: 16384, quantization: "Q4_K_M", notes: "High-accuracy refactors for 16-24 GB+ GPUs." },
-  { tag: "deepseek-r1:14b", displayName: "DeepSeek-R1 14B", role: "reasoning" as const, weightGb: 9.0, minMemoryGb: 12, recommendedCtx: 16384, quantization: "Q4_K_M", notes: "Deep reasoning for high-VRAM workstations." },
-  { tag: "qwen2.5-coder:32b", displayName: "Qwen 2.5 Coder 32B", role: "coding" as const, weightGb: 19.8, minMemoryGb: 24, recommendedCtx: 16384, quantization: "Q4_K_M", notes: "Workstation-class coding model." },
-  { tag: "nomic-embed-text", displayName: "Nomic Embed Text", role: "embedding" as const, weightGb: 0.3, minMemoryGb: 2, recommendedCtx: 8192, quantization: "F16", notes: "Local semantic retrieval embeddings." },
+  { tag: "qwen3:1.7b", displayName: "Qwen 3 1.7B", role: "coding" as const, profileGroup: "efficiency" as const, weightGb: 1.4, minMemoryGb: 4, recommendedCtx: 8192, quantization: "Q4_K_M", notes: "Ultra-fast local assistant." },
+  { tag: "qwen2.5-coder:3b", displayName: "Qwen 2.5 Coder 3B", role: "coding" as const, profileGroup: "efficiency" as const, weightGb: 2.0, minMemoryGb: 5, recommendedCtx: 8192, quantization: "Q4_K_M", notes: "Lightweight coding model." },
+  { tag: "qwen2.5-coder:7b", displayName: "Qwen 2.5 Coder 7B", role: "coding" as const, profileGroup: "efficiency" as const, weightGb: 4.7, minMemoryGb: 7, recommendedCtx: 8192, quantization: "Q4_K_M", notes: "Balanced local coding default." },
+  { tag: "qwen3:8b", displayName: "Qwen 3 8B", role: "reasoning" as const, profileGroup: "efficiency" as const, weightGb: 5.2, minMemoryGb: 8, recommendedCtx: 8192, quantization: "Q4_K_M", notes: "General reasoning & planning." },
+  { tag: "deepseek-r1:8b", displayName: "DeepSeek-R1 8B", role: "reasoning" as const, profileGroup: "efficiency" as const, weightGb: 4.9, minMemoryGb: 8, recommendedCtx: 8192, quantization: "Q4_K_M", notes: "Security audits & plans." },
+  { tag: "qwen2.5-coder:14b", displayName: "Qwen 2.5 Coder 14B", role: "coding" as const, profileGroup: "efficiency" as const, weightGb: 9.0, minMemoryGb: 12, recommendedCtx: 16384, quantization: "Q4_K_M", notes: "High-accuracy refactors." },
+  { tag: "deepseek-r1:14b", displayName: "DeepSeek-R1 14B", role: "reasoning" as const, profileGroup: "efficiency" as const, weightGb: 9.0, minMemoryGb: 12, recommendedCtx: 16384, quantization: "Q4_K_M", notes: "Deep reasoning." },
+  { tag: "qwen2.5-coder:32b", displayName: "Qwen 2.5 Coder 32B", role: "coding" as const, profileGroup: "efficiency" as const, weightGb: 19.8, minMemoryGb: 24, recommendedCtx: 16384, quantization: "Q4_K_M", notes: "Workstation coding." },
+  { tag: "gemma3:4b", displayName: "Gemma 3 4B Vision", role: "vision" as const, profileGroup: "both" as const, weightGb: 3.3, minMemoryGb: 4.5, recommendedCtx: 8192, quantization: "Q4_K_M", notes: "Compact multimodal vision." },
+  { tag: "qwen2.5vl:7b", displayName: "Qwen 2.5 VL 7B", role: "vision" as const, profileGroup: "efficiency" as const, weightGb: 5.4, minMemoryGb: 7.2, recommendedCtx: 8192, quantization: "Q4_K_M", notes: "UI screenshot review." },
+  { tag: "llama3.2-vision:11b", displayName: "Llama 3.2 Vision 11B", role: "vision" as const, profileGroup: "non-chinese" as const, weightGb: 7.9, minMemoryGb: 10.5, recommendedCtx: 8192, quantization: "Q4_K_M", notes: "Non-Chinese vision slot." },
+  { tag: "llama3.2:3b", displayName: "Llama 3.2 3B", role: "coding" as const, profileGroup: "non-chinese" as const, weightGb: 2.0, minMemoryGb: 3.5, recommendedCtx: 8192, quantization: "Q4_K_M", notes: "Non-Chinese fast coding." },
+  { tag: "gemma3:12b", displayName: "Gemma 3 12B", role: "reasoning" as const, profileGroup: "non-chinese" as const, weightGb: 8.1, minMemoryGb: 10.5, recommendedCtx: 8192, quantization: "Q4_K_M", notes: "Non-Chinese reviewer." },
+  { tag: "devstral:24b", displayName: "Devstral 24B", role: "coding" as const, profileGroup: "non-chinese" as const, weightGb: 14.3, minMemoryGb: 16.5, recommendedCtx: 16384, quantization: "Q4_K_M", notes: "Non-Chinese agentic coding." },
+  { tag: "nomic-embed-text", displayName: "Nomic Embed Text", role: "embedding" as const, profileGroup: "both" as const, weightGb: 0.3, minMemoryGb: 2, recommendedCtx: 8192, quantization: "F16", notes: "Local semantic embeddings." },
 ];
 
 const ALL_MENTIONS: ContextChip[] = [
@@ -64,9 +70,14 @@ let installerDownloaded = false;
 let watchingOllama = false;
 let activeView: "chat" | "setup" | "history" = "chat";
 let permissionMode: PermissionMode = "ask";
+let modelProfile: ModelProfileMode = "efficiency";
 let codingModel = "qwen2.5-coder:7b";
 let reasoningModel = "deepseek-r1:8b";
+let approverModel = "qwen3:8b";
+let visionModel = "gemma3:4b";
+let embeddingModel = "nomic-embed-text";
 let activeModel = "qwen2.5-coder:7b";
+let contextIndex: ContextIndexSummary = { indexedFiles: 12, totalChunks: 34, adrCount: 1, semanticEnabled: true, embeddingModel: "nomic-embed-text", updatedAt: nowIso() };
 let streaming = false;
 let pullProgress: PullProgress | null = null;
 let busyModelTag: string | null = null;
@@ -100,12 +111,13 @@ function getHardware(): HardwareReport {
   return { cpuThreads: 20, totalRamGb: 16, availableRamGb: 6.8, gpuName: "NVIDIA GeForce RTX 3080", vramTotalGb: 10, vramUsedGb: 1.4, recommendedProfile: "rtx3080" };
 }
 
-function computeCapacity(hw: HardwareReport): HardwareCapacity {
+function computeCapacity(hw: HardwareReport, profile: ModelProfileMode): HardwareCapacity {
   const usableVramGb = hw.vramTotalGb >= 4 ? Math.max(0, Number((hw.vramTotalGb - 1.5).toFixed(1))) : 0;
   const usableRamGb = Math.max(2, Number((hw.totalRamGb - 4).toFixed(1)));
-  if (hw.vramTotalGb >= 20) return { hasDiscreteGpu: true, gpuLabel: hw.gpuName ?? "GPU", vramTotalGb: hw.vramTotalGb, usableVramGb, totalRamGb: hw.totalRamGb, usableRamGb, cpuThreads: hw.cpuThreads, tierLabel: "24 GB+ Workstation", maxModelLabel: "Up to 32B Q4 (16K ctx)", recommendedCodingTag: "qwen2.5-coder:14b", recommendedReasoningTag: "deepseek-r1:14b", swapNote: "Dual 14B models stay fast with minimal swapping." };
-  if (hw.vramTotalGb >= 8) return { hasDiscreteGpu: true, gpuLabel: hw.gpuName ?? "GPU", vramTotalGb: hw.vramTotalGb, usableVramGb, totalRamGb: hw.totalRamGb, usableRamGb, cpuThreads: hw.cpuThreads, tierLabel: "8-12 GB Dedicated GPU", maxModelLabel: "Up to 8B full VRAM / 14B partial", recommendedCodingTag: "qwen2.5-coder:7b", recommendedReasoningTag: "deepseek-r1:8b", swapNote: "Auto-unloads inactive model with keep_alive: 0." };
-  return { hasDiscreteGpu: false, gpuLabel: "CPU Only", vramTotalGb: 0, usableVramGb: 0, totalRamGb: hw.totalRamGb, usableRamGb, cpuThreads: hw.cpuThreads, tierLabel: "CPU Laptop Mode", maxModelLabel: "Up to 3B-7B Q4 (8K ctx)", recommendedCodingTag: "qwen2.5-coder:3b", recommendedReasoningTag: "qwen3:1.7b", swapNote: "RAM-bound inference; prefer 1.7B-3B models." };
+  const nonCn = profile === "non-chinese";
+  if (hw.vramTotalGb >= 20) return { hasDiscreteGpu: true, gpuLabel: hw.gpuName ?? "GPU", vramTotalGb: hw.vramTotalGb, usableVramGb, totalRamGb: hw.totalRamGb, usableRamGb, cpuThreads: hw.cpuThreads, tierLabel: "24 GB+ Workstation", maxModelLabel: "Up to 32B Q4 (16K ctx)", recommendedCodingTag: nonCn ? "devstral:24b" : "qwen2.5-coder:14b", recommendedReasoningTag: nonCn ? "gemma3:12b" : "deepseek-r1:14b", recommendedVisionTag: nonCn ? "llama3.2-vision:11b" : "qwen2.5vl:7b", recommendedEmbeddingTag: "nomic-embed-text", swapNote: "Dual models stay fast with minimal swapping." };
+  if (hw.vramTotalGb >= 8) return { hasDiscreteGpu: true, gpuLabel: hw.gpuName ?? "GPU", vramTotalGb: hw.vramTotalGb, usableVramGb, totalRamGb: hw.totalRamGb, usableRamGb, cpuThreads: hw.cpuThreads, tierLabel: "8-12 GB Dedicated GPU", maxModelLabel: "Up to 8B full VRAM / 14B partial", recommendedCodingTag: nonCn ? "llama3.2:3b" : "qwen2.5-coder:7b", recommendedReasoningTag: nonCn ? "gemma3:12b" : "deepseek-r1:8b", recommendedVisionTag: nonCn ? "gemma3:4b" : "qwen2.5vl:7b", recommendedEmbeddingTag: "nomic-embed-text", swapNote: "Auto-unloads inactive model with keep_alive: 0." };
+  return { hasDiscreteGpu: false, gpuLabel: "CPU Only", vramTotalGb: 0, usableVramGb: 0, totalRamGb: hw.totalRamGb, usableRamGb, cpuThreads: hw.cpuThreads, tierLabel: "CPU Laptop Mode", maxModelLabel: "Up to 3B-7B Q4 (8K ctx)", recommendedCodingTag: nonCn ? "llama3.2:3b" : "qwen2.5-coder:3b", recommendedReasoningTag: nonCn ? "gemma3:4b" : "qwen3:1.7b", recommendedVisionTag: "gemma3:4b", recommendedEmbeddingTag: "nomic-embed-text", swapNote: "RAM-bound inference; prefer compact models." };
 }
 
 function normTag(tag: string): string { return tag.endsWith(":latest") ? tag.slice(0, -7) : tag; }
@@ -118,7 +130,7 @@ function evaluateModels(cap: HardwareCapacity): ModelCompatibilityItem[] {
     let fitLevel: ModelFitLevel = "too_large";
     let fitLabel = "Too Large";
     let fitReason = `Requires ~${entry.minMemoryGb} GB memory.`;
-    if (entry.tag === cap.recommendedCodingTag || entry.tag === cap.recommendedReasoningTag) {
+    if (entry.tag === cap.recommendedCodingTag || entry.tag === cap.recommendedReasoningTag || entry.tag === cap.recommendedVisionTag) {
       fitLevel = "recommended"; fitLabel = "Recommended"; fitReason = `Optimal match for ${cap.tierLabel}.`;
     } else if (cap.usableVramGb >= est) {
       fitLevel = "fits_vram"; fitLabel = "Fits VRAM"; fitReason = `Fits inside ${cap.usableVramGb} GB usable VRAM.`;
@@ -167,7 +179,7 @@ function buildChecklist(hw: HardwareReport, cap: HardwareCapacity, st: OllamaSta
 
 function buildSnapshot(): ExtensionStateSnapshot {
   const hardware = getHardware();
-  const capacity = computeCapacity(hardware);
+  const capacity = computeCapacity(hardware, modelProfile);
   const ollamaStatus = getOllamaStatus();
   const ollamaProbe = getProbe();
   return {
@@ -185,6 +197,7 @@ function buildSnapshot(): ExtensionStateSnapshot {
       activeAgentId,
     },
     provenance: { ...provenanceState, recentEntries: [...provenanceState.recentEntries] },
+    modelProfile, approverModel, visionModel, embeddingModel, contextIndex: { ...contextIndex },
   };
 }
 
@@ -239,7 +252,7 @@ function applySimulatedEdit(msgId: string): void {
   messages = messages.map((m) => m.id === msgId ? { ...m, checkpointId: cpId } : m);
 }
 
-function handleSendMessage(rawText: string): void {
+function handleSendMessage(rawText: string, images?: ImageAttachment[]): void {
   const text = rawText.trim();
   if (!text) return;
   if (text.startsWith("/")) {
@@ -247,10 +260,11 @@ function handleSendMessage(rawText: string): void {
     handleSlash(cmd, rest.join(" "));
     return;
   }
-  const userMsg: ChatMessage = { id: uid("u"), role: "user", content: text, timestamp: nowIso() };
+  const hasImages = Boolean(images && images.length > 0);
+  const userMsg: ChatMessage = { id: uid("u"), role: "user", content: text, timestamp: nowIso(), imageNames: hasImages ? images?.map((i) => i.name) : undefined };
   const asstId = uid("a");
   const isPlan = permissionMode === "plan";
-  const model = isPlan ? reasoningModel : activeModel;
+  const model = hasImages ? (visionModel || "gemma3:4b") : isPlan ? reasoningModel : activeModel;
   const readCall: ToolCallRecord = {
     id: uid("read"), name: "read_file", filePath: "src/ledger.rs", state: "done",
     args: { path: "src/ledger.rs" }, durationMs: 2, output: "Read 5 lines from src/ledger.rs",
@@ -370,6 +384,11 @@ function handleMetaMessage(msg: WebviewToHostMessage): boolean {
     case "exportAudit":
       emit({ type: "notice", kind: "info", text: `Audit summary: ${provenanceState.totalEntries} turns, ${provenanceState.totalRedactions} redacted, ${provenanceState.totalFindingsCaught} findings caught.` });
       return true;
+    case "setModelProfile": modelProfile = msg.profile; pushSnapshot(); return true;
+    case "rebuildContextIndex":
+      contextIndex = { ...contextIndex, indexedFiles: contextIndex.indexedFiles + 1, totalChunks: contextIndex.totalChunks + 3, updatedAt: nowIso() };
+      emit({ type: "notice", kind: "info", text: `Reindexed ${contextIndex.indexedFiles} files (${contextIndex.totalChunks} chunks, ${contextIndex.adrCount} ADRs).` });
+      pushSnapshot(); return true;
     default: return false;
   }
 }
@@ -380,7 +399,12 @@ export function handlePreviewMessage(msg: WebviewToHostMessage): void {
     case "ready": case "refreshHardware": case "refreshOllama": case "checkOllamaInstall": pushSnapshot(); return;
     case "setActiveView": activeView = msg.view; pushSnapshot(); return;
     case "setPermissionMode": permissionMode = msg.mode; pushSnapshot(); return;
-    case "selectModels": codingModel = msg.codingModel; reasoningModel = msg.reasoningModel; activeModel = msg.activeModel; pushSnapshot(); return;
+    case "selectModels":
+      codingModel = msg.codingModel; reasoningModel = msg.reasoningModel; activeModel = msg.activeModel;
+      if (msg.approverModel !== undefined) approverModel = msg.approverModel;
+      if (msg.visionModel !== undefined) visionModel = msg.visionModel;
+      if (msg.embeddingModel !== undefined) embeddingModel = msg.embeddingModel;
+      pushSnapshot(); return;
     case "downloadOllama":
       watchingOllama = true; pushSnapshot();
       later(1200, () => { installerDownloaded = true; watchingOllama = false; pushSnapshot(); });
@@ -391,7 +415,7 @@ export function handlePreviewMessage(msg: WebviewToHostMessage): void {
       if (scenario.ollama !== "not_installed") scenario = { ...scenario, ollama: installedModels.length > 0 ? "ready" : "no_models" };
       pushSnapshot(); return;
     case "pullModel": handlePull(msg.tag); return;
-    case "sendMessage": handleSendMessage(msg.text); return;
+    case "sendMessage": handleSendMessage(msg.text, msg.images); return;
     case "runSlashCommand": handleSlash(msg.command, msg.args); return;
     case "stopGeneration": streaming = false; pushSnapshot(); return;
     case "approvePlan":
