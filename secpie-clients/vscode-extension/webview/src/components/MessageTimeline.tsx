@@ -83,7 +83,15 @@ function MessageCard({ msg, p }: { msg: ChatMessage; p: MessageTimelineProps }) 
   return (
     <article className={cls}>
       <div className="msg-head">
-        <strong className="text-xs msg-author">{roleLabel}</strong>
+        <span className="msg-author-group">
+          <strong className="text-xs msg-author">{roleLabel}</strong>
+          {msg.role === "assistant" && msg.agentId && msg.agentId !== "auto" && (
+            <span className="pill" data-testid="msg-agent-pill">{msg.agentId}</span>
+          )}
+          {msg.role === "user" && msg.redactedCount !== undefined && msg.redactedCount > 0 && (
+            <span className="pill pill-warn" data-testid="msg-redacted-pill">{msg.redactedCount} redacted</span>
+          )}
+        </span>
         <div className="msg-actions">
           <button type="button" className="btn btn-ghost btn-sm" onClick={copyMsg} title="Copy message">
             {copied ? "Copied" : "Copy"}

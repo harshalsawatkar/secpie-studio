@@ -114,11 +114,33 @@ code, pre, .mono { font-family: var(--font-mono); }
 .msg-assistant { background: var(--bg-editor); }
 .msg-system { background: var(--surface); color: var(--text-2); font-size: 11.5px; }
 .msg-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+.msg-author-group { display: flex; align-items: center; gap: 5px; min-width: 0; flex-wrap: wrap; }
 .msg-author { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .msg-actions { display: flex; align-items: center; gap: 4px; opacity: 0.65; transition: opacity 0.15s; flex-shrink: 0; }
 .msg-user:hover .msg-actions, .msg-assistant:hover .msg-actions, .msg-system:hover .msg-actions { opacity: 1; }
 .msg-metrics { font-size: 10.5px; padding-top: 4px; border-top: 1px solid var(--border); }
 .plan-cta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* Context Review Drawer & Agent Picker (280px+ safe) */
+.ctx-review { border: 1px solid var(--border); border-radius: 5px; background: var(--surface); overflow: hidden; min-width: 0; }
+.ctx-review-toggle {
+  width: 100%; background: transparent; border: none; color: var(--text-2);
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  padding: 4px 8px; font-size: 11px; cursor: pointer; text-align: left; min-width: 0;
+}
+.ctx-review-toggle:hover { background: var(--hover); color: var(--text); }
+.ctx-review-label { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctx-review-list { border-top: 1px solid var(--border); padding: 4px 6px; display: grid; gap: 3px; background: var(--bg-editor); max-height: 150px; overflow-y: auto; }
+.ctx-review-row { display: flex; align-items: center; gap: 5px; padding: 2px 4px; border-radius: 3px; font-size: 11px; min-width: 0; cursor: pointer; }
+.ctx-review-row:hover { background: var(--hover); }
+.ctx-kind-pill { padding: 0 4px; font-size: 9.5px; flex-shrink: 0; }
+.ctx-item-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.ctx-item-meta { margin-left: auto; font-size: 10px; flex-shrink: 0; }
+.ctx-review-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-top: 4px; border-top: 1px solid var(--border); }
+.agent-select { max-width: 82px; padding: 3px 4px; font-size: 11px; min-width: 0; }
+.composer-model-select { max-width: 122px; min-width: 0; padding: 3px 5px; font-size: 11px; }
+.provenance-stats { display: flex; flex-wrap: wrap; gap: 4px; }
+.provenance-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 6px; border-radius: 4px; background: var(--surface); border: 1px solid var(--border); }
 
 /* Markdown Typography */
 .md-content { display: grid; gap: 7px; min-width: 0; word-break: break-word; overflow-wrap: anywhere; }

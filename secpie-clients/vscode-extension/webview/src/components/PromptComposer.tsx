@@ -1,5 +1,13 @@
 import { useState } from "preact/hooks";
-import type { ContextChip, OllamaModelInfo, PermissionMode, SlashCommandDef } from "../types";
+import type {
+  AgentRoleId,
+  ContextChip,
+  ContextReviewState,
+  OllamaModelInfo,
+  PermissionMode,
+  SlashCommandDef,
+} from "../types";
+import { ContextReviewDrawer } from "./ContextReviewDrawer";
 
 export const SLASH_COMMANDS: SlashCommandDef[] = [
   { command: "/plan", label: "Plan", description: "Read-only architecture & edit plan before changing files" },
@@ -7,6 +15,9 @@ export const SLASH_COMMANDS: SlashCommandDef[] = [
   { command: "/ask", label: "Ask", description: "Switch to ask mode (approve writes & commands)" },
   { command: "/review", label: "Review", description: "Review active file or diff with reasoning model" },
   { command: "/security", label: "Security", description: "Run offline SECPIE-* static security scan" },
+  { command: "/agent", label: "Agent", description: "Switch active specialist role (auto, frontend, ui-ux, backend, arch)" },
+  { command: "/import-rules", label: "Import Rules", description: "Consolidate Cursor/Continue/AGENTS rules into .secpie/SECPIE.md" },
+  { command: "/audit", label: "Audit", description: "Summarize AI provenance & redaction audit log" },
   { command: "/init", label: "Init", description: "Generate project SECPIE.md instructions" },
   { command: "/compact", label: "Compact", description: "Summarize conversation to free context window" },
   { command: "/models", label: "Models", description: "Open Hardware Capacity & Ollama Models view" },
@@ -16,9 +27,18 @@ export const SLASH_COMMANDS: SlashCommandDef[] = [
 
 const MODE_ORDER: PermissionMode[] = ["ask", "auto-edit", "plan", "bypass"];
 const MODE_LABEL: Record<PermissionMode, string> = { ask: "Ask", "auto-edit": "Auto-Edit", plan: "Plan", bypass: "Bypass" };
+const AGENT_OPTIONS: { id: AgentRoleId; label: string }[] = [
+  { id: "auto", label: "Auto" },
+  { id: "frontend-expert", label: "Frontend" },
+  { id: "ui-ux-agent", label: "UI/UX" },
+  { id: "backend-expert", label: "Backend" },
+  { id: "architecture-agent", label: "Arch" },
+];
 
 interface PromptComposerProps {
   permissionMode: PermissionMode;
+  activeAgentId: AgentRoleId;
+  contextReview: ContextReviewState;
   installedModels: OllamaModelInfo[];
   activeModel: string;
   streaming: boolean;
@@ -27,6 +47,9 @@ interface PromptComposerProps {
   contextTokensUsed: number;
   contextTokensMax: number;
   onChangeMode: (mode: PermissionMode) => void;
+  onChangeAgent: (agentId: AgentRoleId) => void;
+  onToggleContextItem: (itemId: string, included: boolean) => void;
+  onImportRules: () => void;
   onChangeModel: (tag: string) => void;
   onSend: (text: string, chips: ContextChip[]) => void;
   onStop: () => void;
@@ -88,16 +111,23 @@ function ComposerFooter({ p, pct, draft, onCycle, onSubmit }: {
           {MODE_LABEL[p.permissionMode]}
         </button>
         <select
-          className="select" aria-label="Active Ollama Model" data-testid="composer-model-select"
+          className="select agent-select" aria-label="Specialist Agent" data-testid="agent-role-select"
+          value={p.activeAgentId}
+          onChange={(e) => p.onChangeAgent((e.currentTarget as HTMLSelectElement).value as AgentRoleId)}
+        >
+          {AGENT_OPTIONS.map((opt) => <option key={opt.id} value={opt.id}>{opt.label}</option>)}
+        </select>
+        <select
+          className="select composer-model-select" aria-label="Active Ollama Model" data-testid="composer-model-select"
           value={p.activeModel} disabled={p.installedModels.length === 0}
           onChange={(e) => p.onChangeModel((e.currentTarget as HTMLSelectElement).value)}
         >
           {p.installedModels.length === 0 ? <option value="">No models</option> : p.installedModels.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
         </select>
-        <span className="muted mono text-xs" title="Context window usage">{pct}% ctx</span>
+        <span className="muted mono text-xs" title="Context window usage">{pct}%</span>
       </div>
       {p.streaming
-        ? <button type="button" className="btn btn-ghost btn-sm" data-testid="btn-stop" onClick={p.onStop}>Stop (Esc)</button>
+        ? <button type="button" className="btn btn-ghost btn-sm" data-testid="btn-stop" onClick={p.onStop}>Stop</button>
         : <button type="button" className="btn btn-primary btn-sm" data-testid="btn-send" disabled={!draft.trim()} onClick={onSubmit}>Send</button>}
     </div>
   );
@@ -141,6 +171,7 @@ export function PromptComposer(p: PromptComposerProps) {
         />
       )}
       <ContextChipBar chips={allChips} onRemove={(id) => { setAttached((prev) => prev.filter((c) => c.id !== id)); p.onRemoveChip(id); }} />
+      <ContextReviewDrawer review={p.contextReview} onToggleItem={p.onToggleContextItem} onImportRules={p.onImportRules} />
       <textarea
         className="composer-input" rows={2} placeholder="Ask SecPie Code... (/ for commands, @ for context, Shift+Tab for mode)"
         data-testid="composer-input" value={draft}

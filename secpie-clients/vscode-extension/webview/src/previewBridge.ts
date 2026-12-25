@@ -1,8 +1,10 @@
 import type {
-  ChatMessage, CheckpointSummary, ContextChip, ExtensionStateSnapshot, HardwareCapacity,
-  HardwareReport, HostToWebviewMessage, ModelCompatibilityItem, ModelFitLevel, OllamaInstallProbe,
+  AgentRoleId, AgentSpecSummary, ChatMessage, CheckpointSummary, ContextChip,
+  ContextReviewItem, ExtensionStateSnapshot, HardwareCapacity, HardwareReport,
+  HostToWebviewMessage, ModelCompatibilityItem, ModelFitLevel, OllamaInstallProbe,
   OllamaModelInfo, OllamaStatus, PendingFileEdit, PermissionMode, PreviewScenario,
-  PullProgress, ReadinessCheckItem, SessionSummary, ToolCallRecord, WebviewToHostMessage,
+  ProvenanceSummary, PullProgress, ReadinessCheckItem, SessionSummary,
+  ToolCallRecord, WebviewToHostMessage,
 } from "./types";
 
 type Listener = (msg: HostToWebviewMessage) => void;
@@ -32,6 +34,29 @@ const ALL_MENTIONS: ContextChip[] = [
 
 const LEDGER_ORIG = `pub fn settle(raw: &str) -> i64 {\n    let parsed: i64 = raw.trim().parse().unwrap();\n    let fee = parsed / 100;\n    parsed - fee\n}\n`;
 const LEDGER_NEXT = `pub fn settle(raw: &str) -> Result<i64, String> {\n    let parsed: i64 = raw.trim().parse().map_err(|e| format!("invalid amount: {e}"))?;\n    if parsed < 0 { return Err("amount must be non-negative".to_string()); }\n    let fee = parsed / 100;\n    Ok(parsed - fee)\n}\n`;
+
+const PREVIEW_AGENTS: AgentSpecSummary[] = [
+  { id: "auto", displayName: "Auto", description: "General local coding agent", layers: ["*"], blockedTools: [], postEditPacks: ["owasp-core", "best-practices"], source: "builtin" },
+  { id: "frontend-expert", displayName: "Frontend Expert", description: "UI components, state & E2E tests", layers: ["ui", "components", "hooks"], blockedTools: ["run_terminal_command"], postEditPacks: ["owasp-core", "regulated-compliance", "supply-chain-backdoor", "modularization", "best-practices"], source: "builtin" },
+  { id: "ui-ux-agent", displayName: "UI/UX Agent", description: "Design tokens, accessibility & styles", layers: ["design-system", "tokens", "styles"], blockedTools: ["run_terminal_command"], postEditPacks: ["regulated-compliance", "modularization", "best-practices"], source: "builtin" },
+  { id: "backend-expert", displayName: "Backend Expert", description: "APIs, SQL & domain services", layers: ["api", "services", "domain"], blockedTools: ["run_terminal_command"], postEditPacks: ["owasp-core", "regulated-compliance", "supply-chain-backdoor", "modularization", "best-practices"], source: "builtin" },
+  { id: "architecture-agent", displayName: "Architecture Agent", description: "ADRs & layer boundaries (read-only)", layers: ["*"], blockedTools: ["run_terminal_command", "edit_file", "create_file"], postEditPacks: ["modularization", "supply-chain-backdoor", "best-practices"], source: "builtin" },
+];
+
+let activeAgentId: AgentRoleId = "auto";
+let contextReviewItems: ContextReviewItem[] = [
+  { id: "ctx-ledger", kind: "file", label: "src/ledger.rs", relPath: "src/ledger.rs", tokensEst: 180, included: true, redactedCount: 0 },
+  { id: "ctx-adr", kind: "adr", label: "docs/adr-001-parameterized-sql.md", relPath: "docs/adr-001-parameterized-sql.md", tokensEst: 240, included: true, redactedCount: 0 },
+  { id: "ctx-rules", kind: "rules", label: "SECPIE.md", relPath: "SECPIE.md", tokensEst: 150, included: true, redactedCount: 0 },
+];
+let provenanceState: ProvenanceSummary = {
+  totalEntries: 1, totalRedactions: 0, totalFindingsCaught: 1,
+  recentEntries: [{
+    timestamp: nowIso(), agentId: "backend-expert", modelTag: "qwen2.5-coder:7b",
+    intent: "advisory_readonly", promptSha256: "a3f91b2c88d04e71", redactedCount: 0,
+    filesModified: [], findingCount: 1,
+  }],
+};
 
 let scenario: PreviewScenario = { hardware: "rtx3080", ollama: "ready" };
 let installedModels: OllamaModelInfo[] = defaultModels();
@@ -152,6 +177,14 @@ function buildSnapshot(): ExtensionStateSnapshot {
     pendingEdits: [...pendingEdits], checkpoints: [...checkpoints], sessions: [...sessions], activeSessionId,
     contextTokensUsed: 1240 + messages.length * 190, contextTokensMax: 8192, contextChips: [...contextChips],
     pullProgress, busyModelTag, activeView, workspaceTrusted: true,
+    activeAgentId, agents: PREVIEW_AGENTS,
+    contextReview: {
+      items: [...contextReviewItems],
+      totalTokensEst: contextReviewItems.filter((i) => i.included).reduce((sum, i) => sum + i.tokensEst, 0),
+      totalRedactions: contextReviewItems.reduce((sum, i) => sum + i.redactedCount, 0),
+      activeAgentId,
+    },
+    provenance: { ...provenanceState, recentEntries: [...provenanceState.recentEntries] },
   };
 }
 
@@ -223,8 +256,8 @@ function handleSendMessage(rawText: string): void {
     args: { path: "src/ledger.rs" }, durationMs: 2, output: "Read 5 lines from src/ledger.rs",
   };
   messages = [...messages, userMsg, {
-    id: asstId, role: "assistant", model, content: "", timestamp: nowIso(), isPlan, planApproved: false,
-    toolCalls: isPlan ? [readCall] : [readCall],
+    id: asstId, role: "assistant", model, agentId: activeAgentId, content: "", timestamp: nowIso(), isPlan, planApproved: false,
+    toolCalls: [readCall],
   }];
   if (isPlan) {
     streamReply(asstId, "### Execution Plan\n1. Read `src/ledger.rs` and confirm the `.unwrap()` panic site (`SECPIE-BP-001`).\n2. Return `Result<i64, String>` with non-negative validation.\n3. Run offline `SECPIE-*` scan to verify zero findings.\n\nClick **Approve & Execute** to apply this plan.", model);
@@ -302,7 +335,47 @@ export function setPreviewScenarioState(preset: PreviewScenario): void {
   pushSnapshot();
 }
 
+function handleMetaMessage(msg: WebviewToHostMessage): boolean {
+  switch (msg.type) {
+    case "newSession": {
+      saveCurrentSession();
+      const id = uid("sess");
+      activeSessionId = id; messages = []; pendingEdits = [];
+      sessions = [{ id, title: `Session ${sessions.length + 1}`, updatedAt: nowIso(), messageCount: 0, model: activeModel }, ...sessions];
+      pushSnapshot(); return true;
+    }
+    case "loadSession":
+      saveCurrentSession(); activeSessionId = msg.sessionId; messages = [...(storedSessions.get(msg.sessionId) ?? [])]; activeView = "chat"; pushSnapshot(); return true;
+    case "deleteSession":
+      sessions = sessions.filter((s) => s.id !== msg.sessionId); storedSessions.delete(msg.sessionId); pushSnapshot(); return true;
+    case "forkFromMessage": {
+      const idx = messages.findIndex((m) => m.id === msg.messageId);
+      const id = uid("sess");
+      storedSessions.set(id, messages.slice(0, idx >= 0 ? idx + 1 : messages.length));
+      sessions = [{ id, title: "Forked Session", updatedAt: nowIso(), messageCount: idx + 1, model: activeModel }, ...sessions];
+      pushSnapshot(); return true;
+    }
+    case "searchMentions": {
+      const q = msg.query.trim().toLowerCase();
+      emit({ type: "mentionResults", items: ALL_MENTIONS.filter((c) => !q || c.label.toLowerCase().includes(q) || c.value.toLowerCase().includes(q)) });
+      return true;
+    }
+    case "selectAgent": activeAgentId = msg.agentId; pushSnapshot(); return true;
+    case "toggleContextItem":
+      contextReviewItems = contextReviewItems.map((i) => i.id === msg.itemId ? { ...i, included: msg.included } : i);
+      pushSnapshot(); return true;
+    case "importRules":
+      emit({ type: "notice", kind: "info", text: "Preview: consolidated rules into .secpie/SECPIE.md (0 hidden Unicode stripped)." });
+      return true;
+    case "exportAudit":
+      emit({ type: "notice", kind: "info", text: `Audit summary: ${provenanceState.totalEntries} turns, ${provenanceState.totalRedactions} redacted, ${provenanceState.totalFindingsCaught} findings caught.` });
+      return true;
+    default: return false;
+  }
+}
+
 export function handlePreviewMessage(msg: WebviewToHostMessage): void {
+  if (handleMetaMessage(msg)) return;
   switch (msg.type) {
     case "ready": case "refreshHardware": case "refreshOllama": case "checkOllamaInstall": pushSnapshot(); return;
     case "setActiveView": activeView = msg.view; pushSnapshot(); return;
@@ -348,31 +421,6 @@ export function handlePreviewMessage(msg: WebviewToHostMessage): void {
     case "acceptAllEdits": pendingEdits = pendingEdits.map((e) => ({ ...e, status: "kept" })); pushSnapshot(); return;
     case "rejectAllEdits": pendingEdits = []; pushSnapshot(); return;
     case "rewindToCheckpoint": handleRewind(msg.checkpointId, msg.restoreFiles); return;
-    case "newSession": {
-      saveCurrentSession();
-      const id = uid("sess");
-      activeSessionId = id;
-      messages = [];
-      pendingEdits = [];
-      sessions = [{ id, title: `Session ${sessions.length + 1}`, updatedAt: nowIso(), messageCount: 0, model: activeModel }, ...sessions];
-      pushSnapshot(); return;
-    }
-    case "loadSession":
-      saveCurrentSession(); activeSessionId = msg.sessionId; messages = [...(storedSessions.get(msg.sessionId) ?? [])]; activeView = "chat"; pushSnapshot(); return;
-    case "deleteSession":
-      sessions = sessions.filter((s) => s.id !== msg.sessionId); storedSessions.delete(msg.sessionId); pushSnapshot(); return;
-    case "forkFromMessage": {
-      const idx = messages.findIndex((m) => m.id === msg.messageId);
-      const id = uid("sess");
-      storedSessions.set(id, messages.slice(0, idx >= 0 ? idx + 1 : messages.length));
-      sessions = [{ id, title: "Forked Session", updatedAt: nowIso(), messageCount: idx + 1, model: activeModel }, ...sessions];
-      pushSnapshot(); return;
-    }
-    case "searchMentions": {
-      const q = msg.query.trim().toLowerCase();
-      emit({ type: "mentionResults", items: ALL_MENTIONS.filter((c) => !q || c.label.toLowerCase().includes(q) || c.value.toLowerCase().includes(q)) });
-      return;
-    }
     case "removeContextChip": contextChips = contextChips.filter((c) => c.id !== msg.id); pushSnapshot(); return;
     case "insertCode": emit({ type: "notice", kind: "info", text: "Preview mode: snippet copied/ready to insert in VS Code." }); return;
     case "openInEditorTab": case "openFolder": emit({ type: "notice", kind: "info", text: "Available inside the VS Code desktop extension." }); return;

@@ -1,5 +1,52 @@
 export type PermissionMode = "ask" | "auto-edit" | "plan" | "bypass";
 
+export type AgentRoleId = "auto" | "frontend-expert" | "ui-ux-agent" | "backend-expert" | "architecture-agent";
+
+export interface AgentSpecSummary {
+  id: AgentRoleId;
+  displayName: string;
+  description: string;
+  layers: string[];
+  blockedTools: string[];
+  postEditPacks: string[];
+  source: "builtin" | "workspace";
+}
+
+export interface ContextReviewItem {
+  id: string;
+  kind: "file" | "adr" | "selection" | "rules";
+  label: string;
+  relPath: string;
+  tokensEst: number;
+  included: boolean;
+  redactedCount: number;
+}
+
+export interface ContextReviewState {
+  items: ContextReviewItem[];
+  totalTokensEst: number;
+  totalRedactions: number;
+  activeAgentId: AgentRoleId;
+}
+
+export interface ProvenanceEntrySummary {
+  timestamp: string;
+  agentId: AgentRoleId;
+  modelTag: string;
+  intent: string;
+  promptSha256: string;
+  redactedCount: number;
+  filesModified: string[];
+  findingCount: number;
+}
+
+export interface ProvenanceSummary {
+  totalEntries: number;
+  totalRedactions: number;
+  totalFindingsCaught: number;
+  recentEntries: ProvenanceEntrySummary[];
+}
+
 export type ModelFitLevel = "recommended" | "fits_vram" | "partial_offload" | "too_large";
 
 export interface HardwareReport {
@@ -112,6 +159,8 @@ export interface ChatMessage {
   checkpointId?: string;
   isPlan?: boolean;
   planApproved?: boolean;
+  agentId?: AgentRoleId;
+  redactedCount?: number;
   metrics?: {
     ttftMs: number;
     tokensPerSec: number;
@@ -192,6 +241,10 @@ export interface ExtensionStateSnapshot {
   busyModelTag: string | null;
   activeView: "chat" | "setup" | "history";
   workspaceTrusted: boolean;
+  activeAgentId: AgentRoleId;
+  agents: AgentSpecSummary[];
+  contextReview: ContextReviewState;
+  provenance: ProvenanceSummary;
 }
 
 export type WebviewToHostMessage =
@@ -227,7 +280,11 @@ export type WebviewToHostMessage =
   | { type: "setActiveView"; view: "chat" | "setup" | "history" }
   | { type: "insertCode"; code: string }
   | { type: "runSlashCommand"; command: string; args: string }
-  | { type: "trustWorkspace" };
+  | { type: "trustWorkspace" }
+  | { type: "selectAgent"; agentId: AgentRoleId }
+  | { type: "toggleContextItem"; itemId: string; included: boolean }
+  | { type: "importRules" }
+  | { type: "exportAudit" };
 
 export type HostToWebviewMessage =
   | { type: "stateSnapshot"; state: ExtensionStateSnapshot }

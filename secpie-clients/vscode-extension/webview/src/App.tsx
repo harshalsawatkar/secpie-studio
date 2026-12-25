@@ -16,6 +16,9 @@ const INITIAL_STATE: ExtensionStateSnapshot = {
   pendingEdits: [], checkpoints: [], sessions: [], activeSessionId: "default",
   contextTokensUsed: 0, contextTokensMax: 8192, contextChips: [], pullProgress: null,
   busyModelTag: null, activeView: "chat", workspaceTrusted: true,
+  activeAgentId: "auto", agents: [],
+  contextReview: { items: [], totalTokensEst: 0, totalRedactions: 0, activeAgentId: "auto" },
+  provenance: { totalEntries: 0, totalRedactions: 0, totalFindingsCaught: 0, recentEntries: [] },
 };
 
 function HistoryView({ state, onLoad, onDelete, onRewind }: {
@@ -32,6 +35,27 @@ function HistoryView({ state, onLoad, onDelete, onRewind }: {
               <span className="muted text-xs">{s.messageCount} msgs · {s.model || "local"}</span>
             </button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => onDelete(s.id)}>Delete</button>
+          </div>
+        ))}
+      </section>
+      <section className="card" data-testid="provenance-card">
+        <div className="row-between">
+          <strong className="text-xs">AI Provenance &amp; Audit</strong>
+          <button type="button" className="btn btn-ghost btn-sm" data-testid="btn-export-audit" onClick={() => postToHost({ type: "exportAudit" })}>
+            Export Audit
+          </button>
+        </div>
+        <div className="provenance-stats">
+          <span className="pill">{state.provenance.totalEntries} turns</span>
+          <span className={`pill ${state.provenance.totalRedactions > 0 ? "pill-warn" : ""}`}>{state.provenance.totalRedactions} redacted</span>
+          <span className="pill">{state.provenance.totalFindingsCaught} findings caught</span>
+        </div>
+        {state.provenance.recentEntries.length === 0 ? (
+          <p className="muted text-xs">Local SHA-256 provenance entries appear after each turn.</p>
+        ) : state.provenance.recentEntries.slice(0, 6).map((entry, idx) => (
+          <div key={`${entry.promptSha256}-${idx}`} className="provenance-row mono text-xs">
+            <span>{entry.agentId} · {entry.promptSha256.slice(0, 8)}</span>
+            <span className="muted">{entry.redactedCount} redacted</span>
           </div>
         ))}
       </section>
@@ -103,11 +127,16 @@ function ChatPane({ state, mentions }: { state: ExtensionStateSnapshot; mentions
       />
       <PromptComposer
         permissionMode={state.permissionMode}
+        activeAgentId={state.activeAgentId}
+        contextReview={state.contextReview}
         installedModels={state.ollamaStatus?.installedModels ?? []}
         activeModel={state.activeModel} streaming={state.streaming}
         contextChips={state.contextChips} mentionResults={mentions}
         contextTokensUsed={state.contextTokensUsed} contextTokensMax={state.contextTokensMax}
         onChangeMode={(mode) => postToHost({ type: "setPermissionMode", mode })}
+        onChangeAgent={(agentId) => postToHost({ type: "selectAgent", agentId })}
+        onToggleContextItem={(itemId, included) => postToHost({ type: "toggleContextItem", itemId, included })}
+        onImportRules={() => postToHost({ type: "importRules" })}
         onChangeModel={(tag) => postToHost({ type: "selectModels", codingModel: tag, reasoningModel: state.reasoningModel || tag, activeModel: tag })}
         onSend={(text, chips) => postToHost({ type: "sendMessage", text, chips })}
         onStop={() => postToHost({ type: "stopGeneration" })}
