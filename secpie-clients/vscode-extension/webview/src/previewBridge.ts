@@ -151,7 +151,7 @@ function buildSnapshot(): ExtensionStateSnapshot {
     permissionMode, codingModel, reasoningModel, activeModel, messages: [...messages], streaming,
     pendingEdits: [...pendingEdits], checkpoints: [...checkpoints], sessions: [...sessions], activeSessionId,
     contextTokensUsed: 1240 + messages.length * 190, contextTokensMax: 8192, contextChips: [...contextChips],
-    pullProgress, busyModelTag, activeView,
+    pullProgress, busyModelTag, activeView, workspaceTrusted: true,
   };
 }
 
@@ -218,12 +218,19 @@ function handleSendMessage(rawText: string): void {
   const asstId = uid("a");
   const isPlan = permissionMode === "plan";
   const model = isPlan ? reasoningModel : activeModel;
-  messages = [...messages, userMsg, { id: asstId, role: "assistant", model, content: "", timestamp: nowIso(), isPlan, planApproved: false }];
+  const readCall: ToolCallRecord = {
+    id: uid("read"), name: "read_file", filePath: "src/ledger.rs", state: "done",
+    args: { path: "src/ledger.rs" }, durationMs: 2, output: "Read 5 lines from src/ledger.rs",
+  };
+  messages = [...messages, userMsg, {
+    id: asstId, role: "assistant", model, content: "", timestamp: nowIso(), isPlan, planApproved: false,
+    toolCalls: isPlan ? [readCall] : [readCall],
+  }];
   if (isPlan) {
     streamReply(asstId, "### Execution Plan\n1. Read `src/ledger.rs` and confirm the `.unwrap()` panic site (`SECPIE-BP-001`).\n2. Return `Result<i64, String>` with non-negative validation.\n3. Run offline `SECPIE-*` scan to verify zero findings.\n\nClick **Approve & Execute** to apply this plan.", model);
     return;
   }
-  const reply = `I inspected \`src/ledger.rs\` and found an unsafe \`.unwrap()\` on line 2 (\`SECPIE-BP-001\`).\n\n\`\`\`rust\npub fn settle(raw: &str) -> Result<i64, String> {\n    let parsed: i64 = raw.trim().parse().map_err(|e| format!("invalid amount: {e}"))?;\n    if parsed < 0 { return Err("amount must be non-negative".to_string()); }\n    Ok(parsed - parsed / 100)\n}\n\`\`\`\n\nProposed edit for \`src/ledger.rs\` (+4 -2).`;
+  const reply = `### Root Cause\nI inspected \`src/ledger.rs\` and found an unsafe \`.unwrap()\` on line 2 (\`SECPIE-BP-001\`).\n\n### Suggested Fix\n- Parse input with \`map_err\` instead of panicking.\n- Reject negative amounts before calculating fees.\n\n\`\`\`rust\npub fn settle(raw: &str) -> Result<i64, String> {\n    let parsed: i64 = raw.trim().parse().map_err(|e| format!("invalid amount: {e}"))?;\n    if parsed < 0 { return Err("amount must be non-negative".to_string()); }\n    Ok(parsed - parsed / 100)\n}\n\`\`\`\n\nProposed edit for \`src/ledger.rs\` (+4 -2).`;
   streamReply(asstId, reply, model, () => proposeLedgerEdit(asstId));
 }
 
@@ -369,5 +376,6 @@ export function handlePreviewMessage(msg: WebviewToHostMessage): void {
     case "removeContextChip": contextChips = contextChips.filter((c) => c.id !== msg.id); pushSnapshot(); return;
     case "insertCode": emit({ type: "notice", kind: "info", text: "Preview mode: snippet copied/ready to insert in VS Code." }); return;
     case "openInEditorTab": case "openFolder": emit({ type: "notice", kind: "info", text: "Available inside the VS Code desktop extension." }); return;
+    case "trustWorkspace": emit({ type: "notice", kind: "info", text: "Preview mode: workspace is already trusted." }); return;
   }
 }

@@ -22,44 +22,43 @@ export function HeaderBar(p: HeaderBarProps) {
     <header className="ext-header" aria-label="SecPie Code Header">
       <div className="ext-header-left">
         <span className={`status-dot ${dotClass}`} title={dotTitle} aria-label={dotTitle} />
-        <strong className="ext-title">SecPie Code</strong>
+        <nav className="ext-tabs" role="tablist" aria-label="SecPie Code Views">
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={p.activeView === tab.id}
+              data-testid={`header-tab-${tab.id}`}
+              className={`tab-btn ${p.activeView === tab.id ? "is-active" : ""}`}
+              onClick={() => p.onChangeView(tab.id)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </nav>
       </div>
-
-      <nav className="ext-tabs" role="tablist" aria-label="SecPie Code Views">
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={p.activeView === tab.id}
-            data-testid={`header-tab-${tab.id}`}
-            className={`tab-btn ${p.activeView === tab.id ? "is-active" : ""}`}
-            onClick={() => p.onChangeView(tab.id)}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </nav>
 
       <div className="ext-header-right">
         <button
           type="button"
-          className="btn btn-ghost btn-sm"
+          className="btn btn-ghost btn-sm header-icon-btn"
           data-testid="btn-new-session"
-          title="New Chat Session"
+          title="New Chat"
+          aria-label="New Chat"
           onClick={p.onNewSession}
         >
-          + New
+          +
         </button>
         <button
           type="button"
-          className="btn btn-ghost btn-sm"
+          className="btn btn-ghost btn-sm header-icon-btn"
           data-testid="btn-open-editor-tab"
           title="Open in Editor Tab"
           aria-label="Open in Editor Tab"
           onClick={p.onOpenInEditorTab}
         >
-          Tab
+          ◫
         </button>
       </div>
     </header>

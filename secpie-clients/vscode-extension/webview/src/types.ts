@@ -191,6 +191,7 @@ export interface ExtensionStateSnapshot {
   pullProgress: PullProgress | null;
   busyModelTag: string | null;
   activeView: "chat" | "setup" | "history";
+  workspaceTrusted: boolean;
 }
 
 export type WebviewToHostMessage =
@@ -225,7 +226,8 @@ export type WebviewToHostMessage =
   | { type: "openFolder" }
   | { type: "setActiveView"; view: "chat" | "setup" | "history" }
   | { type: "insertCode"; code: string }
-  | { type: "runSlashCommand"; command: string; args: string };
+  | { type: "runSlashCommand"; command: string; args: string }
+  | { type: "trustWorkspace" };
 
 export type HostToWebviewMessage =
   | { type: "stateSnapshot"; state: ExtensionStateSnapshot }

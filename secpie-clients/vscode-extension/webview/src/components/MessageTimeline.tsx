@@ -1,5 +1,6 @@
 import { useState } from "preact/hooks";
 import type { ChatMessage, ToolCallRecord } from "../types";
+import { MarkdownView } from "./MarkdownView";
 
 interface MessageTimelineProps {
   messages: ChatMessage[];
@@ -10,49 +11,6 @@ interface MessageTimelineProps {
   onRewind: (checkpointId: string) => void;
   onInsertCode: (code: string) => void;
   onFork: (messageId: string) => void;
-}
-
-interface ContentPart {
-  kind: "text" | "code";
-  lang: string;
-  body: string;
-}
-
-function splitMarkdownCode(content: string): ContentPart[] {
-  const parts: ContentPart[] = [];
-  const regex = /```([\w+-]*)\n([\s\S]*?)```/g;
-  let last = 0;
-  let match: RegExpExecArray | null = regex.exec(content);
-  while (match !== null) {
-    if (match.index > last) parts.push({ kind: "text", lang: "", body: content.slice(last, match.index) });
-    parts.push({ kind: "code", lang: match[1] || "text", body: match[2] });
-    last = match.index + match[0].length;
-    match = regex.exec(content);
-  }
-  if (last < content.length) parts.push({ kind: "text", lang: "", body: content.slice(last) });
-  return parts;
-}
-
-function CodeBlockCard({ lang, body, onInsert }: { lang: string; body: string; onInsert: (code: string) => void }) {
-  const [copied, setCopied] = useState(false);
-  const copy = () => {
-    void navigator.clipboard?.writeText(body).then(() => {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    });
-  };
-  return (
-    <div className="code-block">
-      <div className="code-block-head">
-        <span className="mono text-xs muted">{lang}</span>
-        <div className="code-block-actions">
-          <button type="button" className="btn btn-ghost btn-sm" onClick={copy}>{copied ? "Copied" : "Copy"}</button>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => onInsert(body)}>Insert</button>
-        </div>
-      </div>
-      <pre className="mono">{body}</pre>
-    </div>
-  );
 }
 
 function ToolCallCard({
@@ -70,7 +28,7 @@ function ToolCallCard({
       <div className="approval-card" data-testid={`tool-approval-${call.id}`}>
         <div className="tool-card-head">
           <strong className="mono text-xs">Approve tool: {call.name}</strong>
-          <span className="muted text-xs">{call.filePath ?? ""}</span>
+          <span className="muted text-xs mono">{call.filePath ?? ""}</span>
         </div>
         {call.diffSummary && <div className="muted text-xs mono">{call.diffSummary}</div>}
         <pre className="tool-args mono">{JSON.stringify(call.args, null, 2)}</pre>
@@ -88,20 +46,81 @@ function ToolCallCard({
       </div>
     );
   }
+
+  const dotClass = call.state === "done" ? "is-ok" : call.state === "error" || call.state === "rejected" ? "is-err" : "is-warn";
+  const label = call.name === "read_file" ? "Read" : call.name;
   return (
     <div className={`tool-card tool-state-${call.state}`}>
-      <button type="button" className="tool-card-toggle" onClick={() => setOpen((v) => !v)}>
-        <span className={`status-dot ${call.state === "done" ? "is-ok" : call.state === "error" || call.state === "rejected" ? "is-err" : "is-warn"}`} />
-        <span className="mono text-xs">{call.name}</span>
-        {call.filePath && <span className="muted text-xs mono">{call.filePath}</span>}
-        <span className="muted text-xs" style={{ marginLeft: "auto" }}>{call.state}{call.durationMs !== undefined ? ` · ${call.durationMs}ms` : ""}</span>
+      <button type="button" className="tool-card-toggle" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        <span className="tool-chevron" aria-hidden="true">{open ? "▾" : "▸"}</span>
+        <span className={`status-dot ${dotClass}`} />
+        <span className="mono text-xs tool-name">{label}</span>
+        {call.filePath && <span className="muted text-xs mono tool-path">{call.filePath}</span>}
+        <span className="muted text-xs tool-status">
+          {call.state}{call.durationMs !== undefined ? ` · ${call.durationMs}ms` : ""}
+        </span>
       </button>
       {open && (
         <div className="tool-card-body mono text-xs">
-          {call.output ? <pre>{call.output}</pre> : <pre>{JSON.stringify(call.args, null, 2)}</pre>}
+          <pre>{call.output ?? JSON.stringify(call.args, null, 2)}</pre>
         </div>
       )}
     </div>
+  );
+}
+
+function MessageCard({ msg, p }: { msg: ChatMessage; p: MessageTimelineProps }) {
+  const [copied, setCopied] = useState(false);
+  const copyMsg = () => {
+    void navigator.clipboard?.writeText(msg.content).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1400);
+    });
+  };
+  const roleLabel = msg.role === "user" ? "You" : msg.role === "system" ? "System" : msg.model ?? "SecPie Code";
+  const cls = msg.role === "user" ? "msg-user" : msg.role === "system" ? "msg-system" : "msg-assistant";
+
+  return (
+    <article className={cls}>
+      <div className="msg-head">
+        <strong className="text-xs msg-author">{roleLabel}</strong>
+        <div className="msg-actions">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={copyMsg} title="Copy message">
+            {copied ? "Copied" : "Copy"}
+          </button>
+          {msg.checkpointId && (
+            <button type="button" className="btn btn-ghost btn-sm" data-testid={`rewind-btn-${msg.checkpointId}`} onClick={() => p.onRewind(msg.checkpointId!)}>
+              Rewind
+            </button>
+          )}
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => p.onFork(msg.id)}>Fork</button>
+        </div>
+      </div>
+
+      {msg.toolCalls && msg.toolCalls.length > 0 && (
+        <div className="tool-list">
+          {msg.toolCalls.map((call) => (
+            <ToolCallCard key={call.id} call={call} onApprove={p.onApproveTool} onReject={p.onRejectTool} />
+          ))}
+        </div>
+      )}
+
+      {msg.content && <MarkdownView content={msg.content} onInsertCode={p.onInsertCode} />}
+
+      {msg.isPlan && !msg.planApproved && (
+        <div className="plan-cta">
+          <button type="button" className="btn btn-primary btn-sm" data-testid="plan-approve-btn" onClick={() => p.onApprovePlan(msg.id)}>
+            Approve &amp; Execute
+          </button>
+        </div>
+      )}
+
+      {msg.metrics && (
+        <div className="msg-metrics mono muted text-xs">
+          {msg.metrics.tokensPerSec.toFixed(1)} tok/s · TTFT {msg.metrics.ttftMs} ms · {msg.metrics.promptTokens + msg.metrics.completionTokens} tok
+        </div>
+      )}
+    </article>
   );
 }
 
@@ -121,50 +140,7 @@ export function MessageTimeline(p: MessageTimelineProps) {
 
   return (
     <div className="timeline" data-testid="message-timeline">
-      {p.messages.map((msg) => {
-        const parts = splitMarkdownCode(msg.content);
-        return (
-          <article key={msg.id} className={msg.role === "user" ? "msg-user" : msg.role === "system" ? "msg-system" : "msg-assistant"}>
-            <div className="msg-head">
-              <strong className="text-xs">{msg.role === "user" ? "You" : msg.role === "system" ? "System" : msg.model ?? "SecPie Code"}</strong>
-              <div className="msg-actions">
-                {msg.checkpointId && (
-                  <button type="button" className="btn btn-ghost btn-sm" data-testid={`rewind-btn-${msg.checkpointId}`} onClick={() => p.onRewind(msg.checkpointId!)}>
-                    Rewind
-                  </button>
-                )}
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => p.onFork(msg.id)}>Fork</button>
-              </div>
-            </div>
-
-            {parts.map((part, idx) =>
-              part.kind === "code" ? (
-                <CodeBlockCard key={idx} lang={part.lang} body={part.body} onInsert={p.onInsertCode} />
-              ) : (
-                <p key={idx} className="msg-text">{part.body}</p>
-              ),
-            )}
-
-            {msg.toolCalls?.map((call) => (
-              <ToolCallCard key={call.id} call={call} onApprove={p.onApproveTool} onReject={p.onRejectTool} />
-            ))}
-
-            {msg.isPlan && !msg.planApproved && (
-              <div className="plan-cta">
-                <button type="button" className="btn btn-primary btn-sm" data-testid="plan-approve-btn" onClick={() => p.onApprovePlan(msg.id)}>
-                  Approve &amp; Execute
-                </button>
-              </div>
-            )}
-
-            {msg.metrics && (
-              <div className="msg-metrics mono muted text-xs">
-                {msg.metrics.tokensPerSec.toFixed(1)} tok/s · TTFT {msg.metrics.ttftMs} ms · {msg.metrics.promptTokens + msg.metrics.completionTokens} tok
-              </div>
-            )}
-          </article>
-        );
-      })}
+      {p.messages.map((msg) => <MessageCard key={msg.id} msg={msg} p={p} />)}
       {p.streaming && <div className="muted text-xs mono" style={{ padding: "4px 8px" }}>Generating locally...</div>}
     </div>
   );

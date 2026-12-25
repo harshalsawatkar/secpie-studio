@@ -15,7 +15,7 @@ const INITIAL_STATE: ExtensionStateSnapshot = {
   codingModel: "", reasoningModel: "", activeModel: "", messages: [], streaming: false,
   pendingEdits: [], checkpoints: [], sessions: [], activeSessionId: "default",
   contextTokensUsed: 0, contextTokensMax: 8192, contextChips: [], pullProgress: null,
-  busyModelTag: null, activeView: "chat",
+  busyModelTag: null, activeView: "chat", workspaceTrusted: true,
 };
 
 function HistoryView({ state, onLoad, onDelete, onRewind }: {
@@ -161,9 +161,21 @@ export function App() {
         onOpenInEditorTab={() => postToHost({ type: "openInEditorTab" })}
       />
       {notice && (
-        <div className={`ext-notice notice-${notice.kind}`} role="status">
-          <span>{notice.text}</span>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setNotice(null)}>Dismiss</button>
+        <div className={`ext-notice notice-${notice.kind}`} role="status" data-testid="ext-notice">
+          <span className="notice-text">{notice.text}</span>
+          <div className="notice-actions">
+            {!state.workspaceTrusted && (notice.kind === "warning" || /restricted\s*mode/i.test(notice.text)) && (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                data-testid="btn-trust-workspace"
+                onClick={() => postToHost({ type: "trustWorkspace" })}
+              >
+                Trust Workspace
+              </button>
+            )}
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setNotice(null)}>Dismiss</button>
+          </div>
         </div>
       )}
       {state.activeView === "chat" && <ChatPane state={state} mentions={mentions} />}
