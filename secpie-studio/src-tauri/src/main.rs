@@ -7,6 +7,7 @@ mod fs_utils;
 mod gpu_probe;
 mod helpers;
 mod models;
+mod ollama_chat;
 mod ollama_commands;
 mod plugin_commands;
 mod probe;
@@ -101,6 +102,8 @@ fn main() {
             ollama_commands::pull_ollama_model,
             ollama_commands::unload_ollama_model,
             ollama_commands::save_model_slots,
+            ollama_chat::ollama_chat,
+            ollama_chat::start_ollama_daemon,
         ])
         .build(tauri::generate_context!());
 

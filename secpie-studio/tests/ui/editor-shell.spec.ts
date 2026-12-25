@@ -86,6 +86,7 @@ test.describe("Editor-First Shell, CodeMirror 6 & Accessibility", () => {
     });
     await page.goto("/");
 
+    await page.getByTestId("right-tab-security").click();
     await page.getByTestId("findings-filter-severity").selectOption("critical");
     await page.getByTestId("findings-filter-query").fill("SECPIE-SUP-001");
 

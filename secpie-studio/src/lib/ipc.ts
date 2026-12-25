@@ -5,15 +5,23 @@ import {
   PREVIEW_EVALS,
   PREVIEW_FINDINGS,
   PREVIEW_FIX_ATTEMPTS,
-  PREVIEW_HARDWARE,
   PREVIEW_MEMORY,
   PREVIEW_MODELS,
   PREVIEW_SCAN_REPORT,
 } from "./previewData";
 import {
+  getSimulatedHardware,
+  getSimulatedOllamaStatus,
+  readSimulatedFile,
+  simulateOllamaChat,
+  simulatePullModel,
+  simulateRunSmokeScan,
+  simulateScanContent,
+  simulateStartOllama,
+  writeSimulatedFile,
+} from "./previewSimulator";
+import {
   PREVIEW_DEMO_ROOT,
-  PREVIEW_FILES,
-  PREVIEW_OLLAMA_STATUS,
   PREVIEW_PLUGIN_STATUS,
   PREVIEW_PLUGIN_TEST,
   PREVIEW_STUDIO_STATE,
@@ -38,6 +46,8 @@ import type {
   MemoryEntry,
   MemoryKind,
   ModelVerificationItem,
+  OllamaChatResponse,
+  OllamaChatRole,
   OllamaStatus,
   PullOllamaResult,
   SaveModelSlotsResult,
@@ -61,7 +71,6 @@ interface RustSubcommandResult {
 }
 
 let previewStudioMemory: StudioState = { ...PREVIEW_STUDIO_STATE };
-const previewFileStore: Record<string, WorkspaceFileContent> = { ...PREVIEW_FILES };
 
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -114,7 +123,7 @@ export function getAppMeta(): Promise<AppMeta> {
 }
 
 export function detectHardware(): Promise<HardwareReport> {
-  return callTauri<HardwareReport>("detect_hardware", undefined, () => PREVIEW_HARDWARE);
+  return callTauri<HardwareReport>("detect_hardware", undefined, getSimulatedHardware);
 }
 
 export function saveWizardConfig(
@@ -161,13 +170,9 @@ export function launchZed(workspacePath: string): Promise<LaunchZedResult> {
 }
 
 export function runSmokeScan(workspaceRoot: string): Promise<TimedScanReport> {
-  return callTauri<TimedScanReport>("run_smoke_scan", { workspaceRoot }, () => ({
-    report: {
-      ...PREVIEW_SCAN_REPORT,
-      repo_id: workspaceRoot || PREVIEW_SCAN_REPORT.repo_id,
-    },
-    durationMs: 38,
-  }));
+  return callTauri<TimedScanReport>("run_smoke_scan", { workspaceRoot }, () =>
+    simulateRunSmokeScan(workspaceRoot),
+  );
 }
 
 export function listFindings(): Promise<Finding[]> {
@@ -246,13 +251,7 @@ export function readWorkspaceFile(
   return callTauri<WorkspaceFileContent>(
     "read_workspace_file",
     { workspaceRoot, relPath },
-    () => {
-      const hit = previewFileStore[relPath];
-      if (!hit) {
-        throw new Error(`Preview file not found: ${relPath}`);
-      }
-      return hit;
-    },
+    () => readSimulatedFile(relPath),
   );
 }
 
@@ -265,22 +264,7 @@ export function writeWorkspaceFile(
   return callTauri<WriteFileResult>(
     "write_workspace_file",
     { workspaceRoot, relPath, content, expectedSha256 },
-    () => {
-      const existing = previewFileStore[relPath];
-      previewFileStore[relPath] = {
-        relPath,
-        content,
-        sha256: `preview-${content.length}`,
-        language: existing?.language ?? "text",
-        sizeBytes: content.length,
-      };
-      return {
-        sha256: `preview-${content.length}`,
-        bytesWritten: content.length,
-        scanReport: PREVIEW_SCAN_REPORT,
-        scanDurationMs: 29,
-      };
-    },
+    () => writeSimulatedFile(relPath, content),
   );
 }
 
@@ -292,14 +276,17 @@ export function scanSingleFile(
   return callTauri<TimedScanReport>(
     "scan_single_file",
     { workspaceRoot, relPath, contentOverride },
-    () => ({
-      report: {
-        ...PREVIEW_SCAN_REPORT,
-        scanned_files: 1,
-        findings: PREVIEW_FINDINGS.filter((f) => f.file_path === relPath || relPath.endsWith(".rs")),
-      },
-      durationMs: 14,
-    }),
+    () => {
+      const content = contentOverride ?? readSimulatedFile(relPath).content;
+      return {
+        report: {
+          ...PREVIEW_SCAN_REPORT,
+          scanned_files: 1,
+          findings: simulateScanContent(relPath, content),
+        },
+        durationMs: 34,
+      };
+    },
   );
 }
 
@@ -407,25 +394,23 @@ export function testAntigravityPlugin(): Promise<AntigravityPluginTestResult> {
 }
 
 export function getOllamaStatus(baseUrl?: string): Promise<OllamaStatus> {
-  return callTauri<OllamaStatus>("get_ollama_status", { baseUrl }, () => ({
-    ...PREVIEW_OLLAMA_STATUS,
-    baseUrl: baseUrl || PREVIEW_OLLAMA_STATUS.baseUrl,
-  }));
+  return callTauri<OllamaStatus>("get_ollama_status", { baseUrl }, () =>
+    getSimulatedOllamaStatus(baseUrl),
+  );
 }
 
 export function pullOllamaModel(baseUrl: string, modelTag: string): Promise<PullOllamaResult> {
-  return callTauri<PullOllamaResult>(
-    "pull_ollama_model",
-    { baseUrl, modelTag },
-    () => ({ ok: true, modelTag, status: `Pulled ${modelTag} locally.` }),
-  );
+  if (!isTauriRuntime()) {
+    return simulatePullModel(modelTag);
+  }
+  return invoke<PullOllamaResult>("pull_ollama_model", { baseUrl, modelTag });
 }
 
 export function unloadOllamaModel(baseUrl: string, modelTag: string): Promise<void> {
   return callTauri<void>("unload_ollama_model", { baseUrl, modelTag }, () => undefined);
 }
 
-export async function saveModelSlots(slots: FactoryModelSlots): Promise<SaveModelSlotsResult> {
+export function saveModelSlots(slots: FactoryModelSlots): Promise<SaveModelSlotsResult> {
   return callTauri<SaveModelSlotsResult>("save_model_slots", { slots }, () => {
     previewStudioMemory = { ...previewStudioMemory, modelSlots: slots };
     return {
@@ -436,4 +421,22 @@ export async function saveModelSlots(slots: FactoryModelSlots): Promise<SaveMode
       envFilePath: "secpie-core/.env.local",
     };
   });
+}
+
+export function startOllamaDaemon(baseUrl?: string): Promise<OllamaStatus> {
+  return callTauri<OllamaStatus>("start_ollama_daemon", { baseUrl }, () =>
+    simulateStartOllama(baseUrl),
+  );
+}
+
+export function ollamaChat(req: {
+  baseUrl?: string;
+  model: string;
+  messages: { role: OllamaChatRole; content: string }[];
+  numCtx?: number;
+  keepAlive?: string;
+}): Promise<OllamaChatResponse> {
+  return callTauri<OllamaChatResponse>("ollama_chat", { request: req }, () =>
+    simulateOllamaChat(req.model, req.messages),
+  );
 }

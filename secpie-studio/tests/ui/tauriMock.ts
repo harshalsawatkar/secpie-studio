@@ -29,6 +29,12 @@ export interface MockScenarioOptions {
   antigravityInstalled?: boolean;
   antigravityTestOk?: boolean;
   ollamaRunning?: boolean;
+  installedOllamaModels?: {
+    name: string;
+    sizeBytes: number;
+    modifiedAt: string;
+    digest: string;
+  }[];
   missingTools?: string[];
 }
 
@@ -121,6 +127,23 @@ export async function installTauriMock(page: Page, opts: MockScenarioOptions = {
     };
 
     let pluginInstalled = options.antigravityInstalled ?? false;
+    let ollamaRunning = options.ollamaRunning ?? true;
+    const installedOllamaModels = options.installedOllamaModels
+      ? options.installedOllamaModels.map((m) => ({ ...m }))
+      : [
+          { name: "qwen2.5-coder:7b", sizeBytes: 4_700_000_000, modifiedAt: "2026-12-20T10:00:00Z", digest: "sha256:aaa" },
+          { name: "deepseek-r1:8b", sizeBytes: 4_900_000_000, modifiedAt: "2026-12-20T10:00:00Z", digest: "sha256:bbb" },
+          { name: "qwen3:8b", sizeBytes: 5_100_000_000, modifiedAt: "2026-12-20T10:00:00Z", digest: "sha256:ccc" },
+        ];
+    const buildOllamaStatus = (baseUrl: string) => ({
+      installed: true, binaryPath: "C:\\Program Files\\Ollama\\ollama.exe",
+      running: ollamaRunning, baseUrl, version: ollamaRunning ? "0.6.8" : null,
+      installedModels: ollamaRunning ? installedOllamaModels : [],
+      loadedModels: ollamaRunning && installedOllamaModels.length > 0
+        ? [{ name: installedOllamaModels[0].name, sizeBytes: 5_600_000_000, sizeVramBytes: 5_600_000_000, expiresAt: "2026-12-21T18:10:00Z" }]
+        : [],
+      error: ollamaRunning ? null : "Connection refused (127.0.0.1:11434)",
+    });
     const windowsList = [
       {
         windowLabel: "main",
@@ -315,84 +338,52 @@ export async function installTauriMock(page: Page, opts: MockScenarioOptions = {
           case "list_audit_and_provenance":
             return init.audit;
           case "wire_zed_config":
-            return {
-              wired: true,
-              backupPath: "%APPDATA%\\Zed\\settings.json.bak-20261221",
-              settingsPath: "%APPDATA%\\Zed\\settings.json",
-              antigravityPluginReady: true,
-            };
+            return { wired: true, backupPath: "%APPDATA%\\Zed\\settings.json.bak-20261221", settingsPath: "%APPDATA%\\Zed\\settings.json", antigravityPluginReady: true };
           case "launch_zed":
             return options.zedLaunchOk
               ? { launched: true, message: "Stock Zed launched.", executable: "zed.exe" }
-              : {
-                  launched: false,
-                  message: "Zed executable ('zed') was not found in PATH.",
-                };
+              : { launched: false, message: "Zed executable ('zed') was not found in PATH." };
           case "get_antigravity_plugin_status":
             return {
-              installed: pluginInstalled,
-              wired: pluginInstalled,
-              pluginDir: "C:\\Users\\dev\\.gemini\\config\\plugins\\secpie",
-              pluginVersion: "0.3.0",
-              configuredCommand: pluginInstalled
-                ? "C:\\Users\\dev\\AppData\\Local\\SecPie Studio\\resources\\secpie-core\\secpie.exe"
-                : null,
-              commandExists: pluginInstalled,
-              staleCommand: false,
-              disabledInConfig: false,
-              bundledAvailable: true,
-              resolvedExePath:
-                "C:\\Users\\dev\\AppData\\Local\\SecPie Studio\\resources\\secpie-core\\secpie.exe",
+              installed: pluginInstalled, wired: pluginInstalled,
+              pluginDir: "C:\\Users\\dev\\.gemini\\config\\plugins\\secpie", pluginVersion: "0.3.0",
+              configuredCommand: pluginInstalled ? "C:\\Users\\dev\\AppData\\Local\\SecPie Studio\\resources\\secpie-core\\secpie.exe" : null,
+              commandExists: pluginInstalled, staleCommand: false, disabledInConfig: false, bundledAvailable: true,
+              resolvedExePath: "C:\\Users\\dev\\AppData\\Local\\SecPie Studio\\resources\\secpie-core\\secpie.exe",
               statusMessage: pluginInstalled ? "Installed & Wired" : "Not installed yet",
             };
           case "install_antigravity_plugin":
             pluginInstalled = true;
             return {
-              installed: true,
-              pluginDir: "C:\\Users\\dev\\.gemini\\config\\plugins\\secpie",
+              installed: true, pluginDir: "C:\\Users\\dev\\.gemini\\config\\plugins\\secpie",
               mcpConfigPath: "C:\\Users\\dev\\.gemini\\config\\plugins\\secpie\\mcp_config.json",
               commandPath: "C:\\Users\\dev\\AppData\\Local\\SecPie Studio\\resources\\secpie-core\\secpie.exe",
               message: "Installed & Wired",
             };
           case "test_antigravity_plugin":
             return options.antigravityTestOk === false
-              ? {
-                  ok: false,
-                  serverName: null,
-                  serverVersion: null,
-                  toolCount: 0,
-                  tools: [],
-                  latencyMs: 12,
-                  error: "secpie.exe missing; click Repair Plugin",
-                }
-              : {
-                  ok: true,
-                  serverName: "secpie-mcp",
-                  serverVersion: "0.3.0",
-                  toolCount: 2,
-                  tools: ["secpie_scan_path", "secpie_check_package"],
-                  latencyMs: 19,
-                  error: null,
-                };
+              ? { ok: false, serverName: null, serverVersion: null, toolCount: 0, tools: [], latencyMs: 12, error: "secpie.exe missing; click Repair Plugin" }
+              : { ok: true, serverName: "secpie-mcp", serverVersion: "0.3.0", toolCount: 2, tools: ["secpie_scan_path", "secpie_check_package"], latencyMs: 19, error: null };
           case "get_ollama_status":
+            return buildOllamaStatus(String(args.baseUrl ?? "http://127.0.0.1:11434"));
+          case "start_ollama_daemon":
+            ollamaRunning = true;
+            return buildOllamaStatus(String(args.baseUrl ?? "http://127.0.0.1:11434"));
+          case "pull_ollama_model": {
+            const pulledTag = String(args.modelTag ?? "");
+            if (pulledTag && !installedOllamaModels.some((m) => m.name === pulledTag)) {
+              installedOllamaModels.push({ name: pulledTag, sizeBytes: 4_700_000_000, modifiedAt: "2026-12-25T18:00:00Z", digest: "sha256:pulled" });
+            }
+            return { ok: true, modelTag: pulledTag, status: "success" };
+          }
+          case "ollama_chat": {
+            const req = (args.request ?? {}) as { model?: string };
             return {
-              installed: true,
-              binaryPath: "C:\\Program Files\\Ollama\\ollama.exe",
-              running: options.ollamaRunning ?? true,
-              baseUrl: String(args.baseUrl ?? "http://127.0.0.1:11434"),
-              version: "0.6.8",
-              installedModels: [
-                { name: "qwen2.5-coder:7b", sizeBytes: 4_700_000_000, modifiedAt: "2026-12-20T10:00:00Z", digest: "sha256:aaa" },
-                { name: "deepseek-r1:8b", sizeBytes: 4_900_000_000, modifiedAt: "2026-12-20T10:00:00Z", digest: "sha256:bbb" },
-                { name: "qwen3:8b", sizeBytes: 5_100_000_000, modifiedAt: "2026-12-20T10:00:00Z", digest: "sha256:ccc" },
-              ],
-              loadedModels: [
-                { name: "qwen2.5-coder:7b", sizeBytes: 5_600_000_000, sizeVramBytes: 5_600_000_000, expiresAt: "2026-12-21T18:10:00Z" },
-              ],
-              error: null,
+              model: req.model || installedOllamaModels[0]?.name || "qwen2.5-coder:7b",
+              content: "Here is a minimal local guard snippet for the active file:\n\n```ts\nexport function isNonEmptyToken(raw: string): boolean {\n  return raw.trim().length > 0;\n}\n```",
+              metrics: { ttftMs: 142, tokensPerSec: 41.2, promptTokens: 64, completionTokens: 48, loadDurationMs: 190 },
             };
-          case "pull_ollama_model":
-            return { ok: true, modelTag: String(args.modelTag ?? ""), status: "success" };
+          }
           case "unload_ollama_model":
             return null;
           case "save_model_slots": {

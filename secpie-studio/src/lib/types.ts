@@ -405,3 +405,92 @@ export interface NoticeItem {
   kind: "info" | "success" | "warning" | "error";
   message: string;
 }
+
+export type ActivityViewId = "explorer" | "models" | "security";
+
+export type RightSidebarTabId = "chat" | "checklist" | "security";
+
+export type ModelFitLevel = "recommended" | "fits_vram" | "partial_offload" | "too_large";
+
+export interface OllamaModelCatalogEntry {
+  tag: string;
+  displayName: string;
+  role: "coding" | "reasoning" | "embedding";
+  weightGb: number;
+  minMemoryGb: number;
+  recommendedCtx: number;
+  quantization: string;
+  notes: string;
+}
+
+export interface ModelCompatibilityItem extends OllamaModelCatalogEntry {
+  installed: boolean;
+  fitLevel: ModelFitLevel;
+  fitLabel: string;
+  estimatedMemoryGb: number;
+  fitReason: string;
+}
+
+export interface HardwareCapacitySummary {
+  hasDiscreteGpu: boolean;
+  gpuLabel: string;
+  vramTotalGb: number;
+  usableVramGb: number;
+  totalRamGb: number;
+  usableRamGb: number;
+  cpuThreads: number;
+  tierLabel: string;
+  maxModelLabel: string;
+  recommendedCodingTag: string;
+  recommendedReasoningTag: string;
+  swapNote: string;
+}
+
+export interface ReadinessCheckItem {
+  id: "hardware" | "ollama" | "coding_model" | "reasoning_model" | "workspace";
+  label: string;
+  done: boolean;
+  detail: string;
+  actionLabel?: string;
+  actionKind?:
+    | "start_ollama"
+    | "copy_ollama_install"
+    | "pull_coding"
+    | "pull_reasoning"
+    | "open_folder"
+    | "refresh";
+}
+
+export type OllamaChatRole = "system" | "user" | "assistant";
+
+export interface OllamaChatMessage {
+  id: string;
+  role: OllamaChatRole;
+  content: string;
+  model?: string;
+  createdAt: string;
+  metrics?: OllamaChatMetrics;
+}
+
+export interface OllamaChatMetrics {
+  ttftMs: number;
+  tokensPerSec: number;
+  promptTokens: number;
+  completionTokens: number;
+  loadDurationMs: number;
+}
+
+export interface OllamaChatResponse {
+  model: string;
+  content: string;
+  metrics: OllamaChatMetrics;
+}
+
+export interface OllamaPullProgressEvent {
+  modelTag: string;
+  status: string;
+  completedBytes: number;
+  totalBytes: number;
+  percent: number;
+  done: boolean;
+}

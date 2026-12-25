@@ -1,10 +1,13 @@
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { useCallback, useEffect } from "preact/hooks";
 import {
+  isTauriRuntime,
   listOpenWindows,
   listWorkspaceTree,
   runSmokeScan,
   saveStudioState,
 } from "./ipc";
+import { computeHardwareCapacity } from "./modelCapacity";
 import { PREVIEW_STUDIO_STATE } from "./previewWorkspace";
 import type {
   AgentDescriptor,
@@ -22,6 +25,7 @@ import type {
   InspectorTabId,
   MemoryEntry,
   ModelVerificationItem,
+  OllamaPullProgressEvent,
   OllamaStatus,
   StudioState,
   WorkbenchMode,
@@ -31,6 +35,12 @@ import type {
   ZedWireResult,
 } from "./types";
 import { fetchInitialStudioData } from "./useStudioBootstrap";
+
+export interface OllamaChatChunkPayload {
+  model: string;
+  delta: string;
+  done: boolean;
+}
 
 export function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -148,6 +158,59 @@ export function useStudioBootstrapEffect(params: {
     });
     return () => { active = false; };
   }, []);
+}
+
+export function useOllamaEventsEffect(params: {
+  onPullProgress: (ev: OllamaPullProgressEvent) => void;
+  onChatChunk: (chunk: OllamaChatChunkPayload) => void;
+}) {
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let disposed = false;
+    const unlisteners: UnlistenFn[] = [];
+    const register = async () => {
+      try {
+        const uPull = await listen<OllamaPullProgressEvent>("ollama:pull-progress", (e) => {
+          if (!disposed) params.onPullProgress(e.payload);
+        });
+        if (disposed) uPull();
+        else unlisteners.push(uPull);
+        const uChunk = await listen<OllamaChatChunkPayload>("ollama:chat-chunk", (e) => {
+          if (!disposed) params.onChatChunk(e.payload);
+        });
+        if (disposed) uChunk();
+        else unlisteners.push(uChunk);
+      } catch {
+        return;
+      }
+    };
+    void register();
+    return () => {
+      disposed = true;
+      for (const unlisten of unlisteners) unlisten();
+    };
+  }, []);
+}
+
+export function useModelAutoSyncEffect(params: {
+  hardware: HardwareReport | null;
+  ollamaStatus: OllamaStatus | null;
+  selectedChatModel: string;
+  setSelectedChatModel: (tag: string) => void;
+}) {
+  useEffect(() => {
+    const installed = params.ollamaStatus?.installedModels ?? [];
+    if (installed.length === 0) {
+      if (params.selectedChatModel) params.setSelectedChatModel("");
+      return;
+    }
+    const norm = (t: string) => t.trim().toLowerCase().replace(/:latest$/, "");
+    const currentNorm = norm(params.selectedChatModel);
+    if (currentNorm && installed.some((m) => norm(m.name) === currentNorm)) return;
+    const rec = norm(computeHardwareCapacity(params.hardware).recommendedCodingTag);
+    const preferred = installed.find((m) => norm(m.name) === rec) ?? installed[0];
+    if (preferred) params.setSelectedChatModel(preferred.name);
+  }, [params.ollamaStatus?.installedModels, params.hardware, params.selectedChatModel]);
 }
 
 export function useWorkspaceLoader(

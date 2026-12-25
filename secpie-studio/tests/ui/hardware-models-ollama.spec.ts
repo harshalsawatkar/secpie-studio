@@ -66,18 +66,75 @@ test.describe("Hardware Profile Sync, Models & Ollama Runtime", () => {
     checkEgress();
   });
 
-  test("TC-11: ShieldCanvas auto-pauses on laptop-cpu and prefers-reduced-motion", async ({ page }) => {
+  test("TC-11: minimal solid-color theme has zero neon gradients and renders Hardware Capacity & Model Compatibility checklist", async ({ page }) => {
     const checkEgress = assertZeroExternalEgress(page);
-    await page.emulateMedia({ reducedMotion: "reduce" });
     await installTauriMock(page, {
       setupCompleted: true,
-      profile: "laptop-cpu",
-      gpuName: null,
-      vramTotalGb: 0,
+      profile: "rtx3080",
+      gpuName: "NVIDIA GeForce RTX 3080",
+      vramTotalGb: 10.0,
     });
     await page.goto("/");
 
-    await expect(page.getByTestId("shield-canvas")).toContainText(/Shader Paused|Reduced Motion/i);
+    await expect(page.getByTestId("shield-canvas")).toHaveCount(0);
+    await expect(page.getByTestId("start-readiness-canvas")).toBeVisible();
+    await expect(page.getByTestId("hardware-capacity-summary")).toContainText("RTX 3080");
+    await expect(page.getByTestId("readiness-checklist")).toBeVisible();
+    await expect(page.getByTestId("model-compatibility-list")).toBeVisible();
+
+    const styleAudit = await page.evaluate(() => {
+      const bodyStyle = window.getComputedStyle(document.body);
+      const topbar = document.querySelector(".ide-topbar");
+      const topbarStyle = topbar ? window.getComputedStyle(topbar) : null;
+      return {
+        bodyBgImage: bodyStyle.backgroundImage,
+        topbarBgImage: topbarStyle?.backgroundImage ?? "none",
+      };
+    });
+    expect(styleAudit.bodyBgImage).toBe("none");
+    expect(styleAudit.topbarBgImage).toBe("none");
+
+    checkEgress();
+  });
+
+  test("TC-29: SecPie Ollama Sidebar guides Ollama start, model installation, and local code chat with editor insert", async ({ page }) => {
+    const checkEgress = assertZeroExternalEgress(page);
+    await installTauriMock(page, {
+      setupCompleted: true,
+      profile: "rtx3080",
+      ollamaRunning: false,
+      installedOllamaModels: [],
+      lastWorkspaceRoot: "h:\\SGH\\SecPie\\demo-workspace",
+    });
+    await page.goto("/");
+
+    await expect(page.getByTestId("secpie-ai-sidebar")).toBeVisible();
+    await expect(page.getByTestId("sidebar-ollama-setup-card")).toBeVisible();
+
+    await page.getByTestId("btn-start-ollama").click();
+    await expect(page.getByTestId("sidebar-install-models-card")).toBeVisible();
+
+    await page.getByTestId("sidebar-pull-model-0").click();
+    await expect(page.getByTestId("secpie-chat-input")).toBeVisible();
+    await expect(page.getByTestId("sidebar-model-select")).toBeVisible();
+
+    await page.getByTestId("file-tree-item-src/auth.ts").click();
+    await expect(page.getByTestId("editor-tab-src/auth.ts")).toBeVisible();
+
+    await page.getByTestId("secpie-chat-input").fill("Add a non-empty token helper");
+    await page.getByTestId("secpie-chat-send").click();
+    await expect(page.getByTestId("chat-insert-code-btn")).toBeVisible();
+
+    await page.getByTestId("chat-insert-code-btn").click();
+    await expect(page.getByTestId("editor-tab-dirty")).toBeVisible();
+    await expect(
+      page.getByTestId("codemirror-surface").locator(".cm-content"),
+    ).toContainText("isNonEmptyToken");
+
+    const calls = await getRecordedIpcCalls(page);
+    expect(calls.some((c) => c.cmd === "start_ollama_daemon")).toBe(true);
+    expect(calls.some((c) => c.cmd === "pull_ollama_model")).toBe(true);
+    expect(calls.some((c) => c.cmd === "ollama_chat")).toBe(true);
 
     checkEgress();
   });

@@ -38,6 +38,7 @@ test.describe("Zero Egress, Security Inspector, Integrations & Multi-Window", ()
     await installTauriMock(page, { setupCompleted: true });
     await page.goto("/");
 
+    await page.getByTestId("right-tab-security").click();
     await page.getByTestId("inspector-tab-memory").click();
     await page.getByLabel("Filter memory kind").selectOption("VerifiedFix");
     await expect(page.getByTestId("memory-entry-card").first()).toContainText("FieldCipher");
@@ -63,6 +64,7 @@ test.describe("Zero Egress, Security Inspector, Integrations & Multi-Window", ()
     await page.goto("/");
 
     await expect(page.getByTestId("global-error-banner")).toHaveCount(0);
+    await page.getByTestId("right-tab-security").click();
     await page.getByTestId("inspector-tab-evals").click();
     await expect(page.getByTestId("evals-missing-info-card")).toContainText(
       "Developer Evals Suite (Source Repository Only)",
